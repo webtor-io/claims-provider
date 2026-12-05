@@ -10,7 +10,7 @@ require (
 	github.com/sirupsen/logrus v1.9.3
 	github.com/urfave/cli v1.22.17
 	github.com/webtor-io/common-services v0.0.0-20260927094256-ddfbf24ea805
-	github.com/webtor-io/lazymap v0.0.0-20250308124910-3a61e0f78108
+	github.com/webtor-io/lazymap v0.0.0-20261021184726-55fd9cba3e7a
 	google.golang.org/grpc v1.83.2
 	google.golang.org/protobuf v1.36.11
 )
