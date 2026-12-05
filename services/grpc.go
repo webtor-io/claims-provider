@@ -12,6 +12,7 @@ import (
 	"github.com/urfave/cli"
 	"github.com/webtor-io/claims-provider/models"
 	pb "github.com/webtor-io/claims-provider/proto"
+	"github.com/webtor-io/lazymap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -134,6 +135,17 @@ func logUnaryInterceptor(ctx context.Context, req interface{}, info *grpc.UnaryS
 	return resp, err
 }
 
+// withPanicStack adds the stack of a panic in a cache loader. The cache hands
+// such a panic back as *lazymap.PanicError, whose Error() is one line without
+// the panic site, so the stack has to be logged explicitly.
+func withPanicStack(l *log.Entry, err error) *log.Entry {
+	var pe *lazymap.PanicError
+	if errors.As(err, &pe) {
+		return l.WithField("stack", string(pe.Stack))
+	}
+	return l
+}
+
 // Close stops the gRPC server and releases the listener
 func (s *GRPC) Close() error {
 	// Attempt graceful stop if server exists
@@ -165,7 +177,7 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 		c, err := s.store.GetByPatreonID(ctx, patreonUserID)
 		if err != nil {
 			lastErr = err
-			log.WithField("patreon_id", patreonUserID).WithError(err).Warn("failed to get claims by patreon id")
+			withPanicStack(log.WithField("patreon_id", patreonUserID), err).WithError(err).Warn("failed to get claims by patreon id")
 		} else {
 			anySuccess = true
 		}
@@ -177,7 +189,7 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 		c, err := s.store.GetByEmail(ctx, email)
 		if err != nil {
 			lastErr = err
-			log.WithField("email", email).WithError(err).Warn("failed to get claims by email")
+			withPanicStack(log.WithField("email", email), err).WithError(err).Warn("failed to get claims by email")
 		} else {
 			anySuccess = true
 		}
