@@ -6,5 +6,5 @@ import (
 
 func configure(app *cli.App) {
 	serveCmd := makeServeCMD()
-	app.Commands = []cli.Command{serveCmd}
+	app.Commands = []cli.Command{serveCmd, makeTierCMD()}
 }
