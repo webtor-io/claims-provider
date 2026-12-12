@@ -166,6 +166,9 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 	if req != nil {
 		email = req.Email
 		patreonUserID = req.PatreonUserId
+		if req.Fresh {
+			s.store.Forget(email, patreonUserID)
+		}
 	}
 	var (
 		c          *models.Claims

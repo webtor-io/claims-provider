@@ -112,6 +112,15 @@ func (s *Store) getByPatreonID(ctx context.Context, patreonID string) (claims *m
 	return
 }
 
+// Forget drops the cached answers for email and patreonID, so the next
+// lookups read the database.
+func (s *Store) Forget(email, patreonID string) {
+	s.LazyMap.Drop("email:" + email)
+	if patreonID != "" {
+		s.LazyMap.Drop("patreon:" + patreonID)
+	}
+}
+
 func (s *Store) GetByEmail(ctx context.Context, email string) (claims *models.Claims, err error) {
 	builder := func() (*models.Claims, error) { return s.get(ctx, email) }
 	if s.fetch != nil {
