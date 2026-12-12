@@ -9,6 +9,10 @@ service ClaimsProvider {
 message GetRequest {
     string email = 1;
     string patreon_user_id = 2;
+    // fresh skips the provider's cache: the answer is read from the database
+    // and replaces the cached one. For a caller that knows the membership has
+    // just changed (a webhook event, a Patreon link).
+    bool fresh = 3;
 }
 
 message GetResponse {

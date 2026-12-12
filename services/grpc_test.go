@@ -206,3 +206,48 @@ func TestGRPCGet_TwoResultsDifferentTiers(t *testing.T) {
 		t.Errorf("expected higher tier site no_ads %v, got %v", emailClaim.SiteNoAds, resp.Claims.Site.NoAds)
 	}
 }
+
+// A caller that knows the membership has just changed (a webhook event, a
+// Patreon link) asks with fresh: the cached answer is not served, the database
+// is read again, and the new answer replaces the cached one for later callers.
+func TestGRPCGet_FreshSkipsTheCache(t *testing.T) {
+	st := &Store{LazyMap: lazymap.New[*models.Claims](&lazymap.Config{Concurrency: 1, Expire: time.Minute, ErrorExpire: time.Second, Capacity: 10})}
+	tier := &models.Claims{TierID: 0, TierName: "free"}
+	reads := map[string]int{}
+	st.fetch = func(ctx context.Context, email string) (*models.Claims, error) {
+		reads["email"]++
+		c := *tier
+		return &c, nil
+	}
+	st.fetchByPatreonID = func(ctx context.Context, patreonID string) (*models.Claims, error) {
+		reads["patreon"]++
+		c := *tier
+		return &c, nil
+	}
+	g := &GRPC{store: st}
+	get := func(fresh bool) string {
+		t.Helper()
+		resp, err := g.Get(context.Background(), &pb.GetRequest{Email: "a@b.c", PatreonUserId: "777", Fresh: fresh})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Context.Tier.Name
+	}
+
+	if got := get(false); got != "free" {
+		t.Fatalf("first answer %q, want free", got)
+	}
+	tier = &models.Claims{TierID: 2, TierName: "silver"} // the payment lands
+	if got := get(false); got != "free" {
+		t.Fatalf("cached answer %q, want the cached free", got)
+	}
+	if got := get(true); got != "silver" {
+		t.Fatalf("fresh answer %q, want silver", got)
+	}
+	if got := get(false); got != "silver" {
+		t.Fatalf("answer after a fresh one %q, want silver from the cache", got)
+	}
+	if reads["email"] != 2 || reads["patreon"] != 2 {
+		t.Fatalf("database reads %v, want 2 by email and 2 by patreon id", reads)
+	}
+}

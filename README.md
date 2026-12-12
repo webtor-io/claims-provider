@@ -19,6 +19,7 @@ Configuration (flags or env)
 API
 - gRPC service: ClaimsProvider
 - Method: Get(GetRequest{email}) -> GetResponse{context, claims}
+- `fresh: true` in the request skips the cache: the answer is read from the database and replaces the cached one. For callers that know the membership has just changed (web-ui on a webhook event or a Patreon link).
 
 Notes
 - Server performs graceful shutdown for gRPC.
