@@ -23,6 +23,8 @@ API
 
 Notes
 - Server performs graceful shutdown for gRPC.
+- Context reads after the tier lookup (friends pass, billing period) run on a budget of min(1s, time left before the call's deadline - STORE_DB_TIMEOUT) per key and never fail `Get`: the field is left out and `claims_context_errors_total{part}` grows, not `claims_lookups_total`.
+- Tests with Postgres run when `CLAIMS_TEST_PG` points at a throwaway database `postgres://.../<name>_test` (its schemas patreon, manual, billing, pass and the table tier are dropped) and `CLAIMS_TEST_SNAPSHOT` at the snapshot of the webhook database's manual DDL.
 
 Technical accounts
 - `./server tier set <email> <tier> [--for 336h]` gives a technical account a tier through its row in `manual.member` (default 14 days, the tier `free` removes the row) and prints the tier the claims now resolve to. It takes the same PG_* settings, so run it in a pod: `kubectl exec deploy/claims-provider -- ./server tier set tech@example.invalid gold`.

@@ -2,6 +2,8 @@ syntax = "proto3";
 
 option go_package = "./";
 
+import "google/protobuf/timestamp.proto";
+
 service ClaimsProvider {
     rpc Get (GetRequest) returns (GetResponse);
 }
@@ -23,6 +25,13 @@ message GetResponse {
 message Context {
     Tier tier = 1;
     string patreon_user_id = 2;
+    // Everything about friends passes. Set in every answer of a provider that
+    // reads them; absent from an older one.
+    Pass pass = 3;
+    // The period of the tier of this answer; absent when a friends pass gave it.
+    TierPeriod tier_period = 4;
+    // Only on a free answer.
+    PaymentDeclined payment_declined = 5;
 }
 
 message Tier {
@@ -51,4 +60,30 @@ message Embed {
 
 message Site {
     bool no_ads = 1;
+}
+
+message Pass {
+    // The tier the user really pays for (not a friends pass, a manual tier or a trial).
+    // Absent whenever it is unknown.
+    optional uint32 paid_tier_id = 1;
+    // Set only when a friends pass gave the tier of this answer.
+    google.protobuf.Timestamp expires_at = 2;
+    // A friends pass ended within 14 days; only on a free answer.
+    google.protobuf.Timestamp ended_at = 3;
+    // The friends pass could not be read: lower nothing on this answer.
+    bool unknown = 4;
+    // The tier without the friends pass; only when a pass gave the tier.
+    Tier real_tier = 5;
+}
+
+message TierPeriod {
+    string source = 1;                // patreon | crypto | manual
+    string state = 2;                 // renewing | cancelled | trial | prepaid | fixed | "" (no honest date)
+    google.protobuf.Timestamp at = 3; // absent when state is ""
+    bool patreon_member = 4;          // a patreon.member row of any tier exists
+}
+
+message PaymentDeclined {
+    string charge = 1;                // renewal | first
+    string patreon_user_id = 2;
 }

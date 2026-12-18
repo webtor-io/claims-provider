@@ -61,6 +61,8 @@ type Store struct {
 	dbTimeout        time.Duration
 	fetch            func(ctx context.Context, email string) (*models.Claims, error)
 	fetchByPatreonID func(ctx context.Context, patreonID string) (*models.Claims, error)
+	// Context reads run after the tier lookup (see addContext); nil means no reads.
+	pass, period contextPart
 }
 
 func NewStore(c *cli.Context, pg *cs.PG) *Store {
@@ -126,7 +128,14 @@ func (s *Store) GetByEmail(ctx context.Context, email string) (claims *models.Cl
 	if s.fetch != nil {
 		builder = func() (*models.Claims, error) { return s.fetch(ctx, email) }
 	}
-	return s.LazyMap.Get("email:"+email, instrumentLookup(lookupSourceEmail, builder))
+	lookup := instrumentLookup(lookupSourceEmail, builder)
+	return s.LazyMap.Get("email:"+email, func() (*models.Claims, error) {
+		c, err := lookup()
+		if err == nil && c != nil && email != "" {
+			s.addContext(ctx, c, lookupSourceEmail, email)
+		}
+		return c, err
+	})
 }
 
 func (s *Store) GetByPatreonID(ctx context.Context, patreonID string) (claims *models.Claims, err error) {
@@ -134,5 +143,12 @@ func (s *Store) GetByPatreonID(ctx context.Context, patreonID string) (claims *m
 	if s.fetchByPatreonID != nil {
 		builder = func() (*models.Claims, error) { return s.fetchByPatreonID(ctx, patreonID) }
 	}
-	return s.LazyMap.Get("patreon:"+patreonID, instrumentLookup(lookupSourcePatreonID, builder))
+	lookup := instrumentLookup(lookupSourcePatreonID, builder)
+	return s.LazyMap.Get("patreon:"+patreonID, func() (*models.Claims, error) {
+		c, err := lookup()
+		if err == nil && c != nil {
+			s.addContext(ctx, c, lookupSourcePatreonID, patreonID)
+		}
+		return c, err
+	})
 }
