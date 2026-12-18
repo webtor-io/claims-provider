@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/go-pg/pg/v10"
 	"github.com/pkg/errors"
 	"github.com/urfave/cli"
 	"github.com/webtor-io/claims-provider/models"
@@ -66,7 +67,7 @@ type Store struct {
 }
 
 func NewStore(c *cli.Context, pg *cs.PG) *Store {
-	return &Store{
+	s := &Store{
 		pg: pg,
 		LazyMap: lazymap.New[*models.Claims](&lazymap.Config{
 			Concurrency: c.Int(storeCacheConcurrencyFlag),
@@ -76,16 +77,27 @@ func NewStore(c *cli.Context, pg *cs.PG) *Store {
 		}),
 		dbTimeout: c.Duration(storeDBTimeoutFlag),
 	}
+	s.pass = s.readPass
+	return s
 }
 
-func (s *Store) get(ctx context.Context, email string) (claims *models.Claims, err error) {
-	claims = &models.Claims{}
+// db is the live connection, or an error saying why there is none.
+func (s *Store) db() (*pg.DB, error) {
 	if s.pg == nil {
 		return nil, errors.New("database is not initialized")
 	}
 	db := s.pg.Get()
 	if db == nil {
 		return nil, errors.New("database connection is not available")
+	}
+	return db, nil
+}
+
+func (s *Store) get(ctx context.Context, email string) (claims *models.Claims, err error) {
+	claims = &models.Claims{}
+	db, err := s.db()
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.dbTimeout)
 	defer cancel()
@@ -98,12 +110,9 @@ func (s *Store) get(ctx context.Context, email string) (claims *models.Claims, e
 
 func (s *Store) getByPatreonID(ctx context.Context, patreonID string) (claims *models.Claims, err error) {
 	claims = &models.Claims{}
-	if s.pg == nil {
-		return nil, errors.New("database is not initialized")
-	}
-	db := s.pg.Get()
-	if db == nil {
-		return nil, errors.New("database connection is not available")
+	db, err := s.db()
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.dbTimeout)
 	defer cancel()
