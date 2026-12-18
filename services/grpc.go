@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"runtime/debug"
 	"sort"
 	"time"
 
@@ -47,6 +48,30 @@ type GRPC struct {
 	ln    net.Listener
 	srv   *grpc.Server
 	store *Store
+	// merge replaces mergeContext in tests; nil means mergeContext.
+	merge func(byPatreon, byEmail *models.Claims, patreonAsked bool, final uint32, passWon bool) (*pb.TierPeriod, *pb.PaymentDeclined)
+}
+
+// mergeContext builds the billing-period and payment-declined parts of the
+// answer from the records by key. A stub here: filled in by a later change.
+func mergeContext(byPatreon, byEmail *models.Claims, patreonAsked bool, final uint32, passWon bool) (*pb.TierPeriod, *pb.PaymentDeclined) {
+	return nil, nil
+}
+
+// mergeSafe runs the merge under recover: the server has no recovery
+// interceptor, so a panic here would take the process down.
+func (s *GRPC) mergeSafe(byPatreon, byEmail *models.Claims, patreonAsked bool, final uint32, passWon bool) (tp *pb.TierPeriod, pd *pb.PaymentDeclined) {
+	defer func() {
+		if r := recover(); r != nil {
+			s.store.contextFailed(nil, "merge", contextPartPeriod, fmt.Errorf("panic: %v", r), debug.Stack())
+			tp, pd = nil, nil
+		}
+	}()
+	merge := s.merge
+	if merge == nil {
+		merge = mergeContext
+	}
+	return merge(byPatreon, byEmail, patreonAsked, final, passWon)
 }
 
 // NewGRPC returns a new GRPC server
@@ -175,6 +200,8 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 		cs         []*models.Claims
 		lastErr    error
 		anySuccess bool
+		// The records by key; nil when not asked or failed.
+		byPatreon, byEmail *models.Claims
 	)
 	if patreonUserID != "" {
 		c, err := s.store.GetByPatreonID(ctx, patreonUserID)
@@ -183,6 +210,7 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 			withPanicStack(log.WithField("patreon_id", patreonUserID), err).WithError(err).Warn("failed to get claims by patreon id")
 		} else {
 			anySuccess = true
+			byPatreon = c
 		}
 		if c != nil {
 			cs = append(cs, c)
@@ -195,6 +223,7 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 			withPanicStack(log.WithField("email", email), err).WithError(err).Warn("failed to get claims by email")
 		} else {
 			anySuccess = true
+			byEmail = c
 		}
 		if c != nil {
 			cs = append(cs, c)
@@ -222,6 +251,8 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 
 	c = cs[0]
 
+	tierPeriod, paymentDeclined := s.mergeSafe(byPatreon, byEmail, patreonUserID != "", c.TierID, false)
+
 	// Build GRPC response
 	return &pb.GetResponse{
 		Context: &pb.Context{
@@ -229,7 +260,9 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 				Id:   c.TierID,
 				Name: c.TierName,
 			},
-			PatreonUserId: c.PatreonUserID,
+			PatreonUserId:   c.PatreonUserID,
+			TierPeriod:      tierPeriod,
+			PaymentDeclined: paymentDeclined,
 		},
 		Claims: &pb.Claims{
 			Connection: &pb.Connection{

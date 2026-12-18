@@ -10,4 +10,9 @@ type Claims struct {
 	VaultPoints   *uint64  `pg:"vault_points"`
 	EmbedNoAds    bool     `pg:"embed_noads"`
 	SiteNoAds     bool     `pg:"site_noads"`
+
+	// The friends-pass part of this key's lookup did not complete.
+	PassFailed bool `pg:"-"`
+	// The billing-period part of this key's lookup did not complete.
+	PeriodFailed bool `pg:"-"`
 }

@@ -63,12 +63,29 @@ var (
 		Help:    "Latency of claims lookups against the backing store, by identity source.",
 		Buckets: []float64{0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10},
 	}, []string{"source"})
+
+	// claimsContextErrorsTotal counts context reads (friends pass, billing
+	// period) that failed after a claims lookup. Kept apart from
+	// claimsLookupsTotal: the answer still goes out.
+	claimsContextErrorsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "claims_context_errors_total",
+		Help: "Failed context reads after a claims lookup (friends pass, billing period), by part. Kept apart from claims_lookups_total: the answer still goes out.",
+	}, []string{"part"})
+)
+
+// Context parts, the label of claimsContextErrorsTotal.
+const (
+	contextPartPass   = "pass"
+	contextPartPeriod = "period"
 )
 
 func init() {
 	// promauto registered the two vectors above; the gRPC collector is a
 	// plain Collector and has to be registered by hand.
 	prometheus.MustRegister(grpcMetrics)
+	// Create both series up front so increase() sees the first failure.
+	claimsContextErrorsTotal.WithLabelValues(contextPartPass)
+	claimsContextErrorsTotal.WithLabelValues(contextPartPeriod)
 }
 
 // lookupOutcome maps a store lookup result onto a metric label.

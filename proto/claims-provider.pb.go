@@ -9,6 +9,7 @@ package __
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -140,8 +141,15 @@ type Context struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Tier          *Tier                  `protobuf:"bytes,1,opt,name=tier,proto3" json:"tier,omitempty"`
 	PatreonUserId string                 `protobuf:"bytes,2,opt,name=patreon_user_id,json=patreonUserId,proto3" json:"patreon_user_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Everything about friends passes. Set in every answer of a provider that
+	// reads them; absent from an older one.
+	Pass *Pass `protobuf:"bytes,3,opt,name=pass,proto3" json:"pass,omitempty"`
+	// The period of the tier of this answer; absent when a friends pass gave it.
+	TierPeriod *TierPeriod `protobuf:"bytes,4,opt,name=tier_period,json=tierPeriod,proto3" json:"tier_period,omitempty"`
+	// Only on a free answer.
+	PaymentDeclined *PaymentDeclined `protobuf:"bytes,5,opt,name=payment_declined,json=paymentDeclined,proto3" json:"payment_declined,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Context) Reset() {
@@ -186,6 +194,27 @@ func (x *Context) GetPatreonUserId() string {
 		return x.PatreonUserId
 	}
 	return ""
+}
+
+func (x *Context) GetPass() *Pass {
+	if x != nil {
+		return x.Pass
+	}
+	return nil
+}
+
+func (x *Context) GetTierPeriod() *TierPeriod {
+	if x != nil {
+		return x.TierPeriod
+	}
+	return nil
+}
+
+func (x *Context) GetPaymentDeclined() *PaymentDeclined {
+	if x != nil {
+		return x.PaymentDeclined
+	}
+	return nil
 }
 
 type Tier struct {
@@ -484,11 +513,213 @@ func (x *Site) GetNoAds() bool {
 	return false
 }
 
+type Pass struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tier the user really pays for (not a friends pass, a manual tier or a trial).
+	// Absent whenever it is unknown.
+	PaidTierId *uint32 `protobuf:"varint,1,opt,name=paid_tier_id,json=paidTierId,proto3,oneof" json:"paid_tier_id,omitempty"`
+	// Set only when a friends pass gave the tier of this answer.
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// A friends pass ended within 14 days; only on a free answer.
+	EndedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
+	// The friends pass could not be read: lower nothing on this answer.
+	Unknown bool `protobuf:"varint,4,opt,name=unknown,proto3" json:"unknown,omitempty"`
+	// The tier without the friends pass; only when a pass gave the tier.
+	RealTier      *Tier `protobuf:"bytes,5,opt,name=real_tier,json=realTier,proto3" json:"real_tier,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Pass) Reset() {
+	*x = Pass{}
+	mi := &file_proto_claims_provider_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Pass) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Pass) ProtoMessage() {}
+
+func (x *Pass) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_claims_provider_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Pass.ProtoReflect.Descriptor instead.
+func (*Pass) Descriptor() ([]byte, []int) {
+	return file_proto_claims_provider_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *Pass) GetPaidTierId() uint32 {
+	if x != nil && x.PaidTierId != nil {
+		return *x.PaidTierId
+	}
+	return 0
+}
+
+func (x *Pass) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *Pass) GetEndedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EndedAt
+	}
+	return nil
+}
+
+func (x *Pass) GetUnknown() bool {
+	if x != nil {
+		return x.Unknown
+	}
+	return false
+}
+
+func (x *Pass) GetRealTier() *Tier {
+	if x != nil {
+		return x.RealTier
+	}
+	return nil
+}
+
+type TierPeriod struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Source        string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`                                     // patreon | crypto | manual
+	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`                                       // renewing | cancelled | trial | prepaid | fixed | "" (no honest date)
+	At            *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`                                             // absent when state is ""
+	PatreonMember bool                   `protobuf:"varint,4,opt,name=patreon_member,json=patreonMember,proto3" json:"patreon_member,omitempty"` // a patreon.member row of any tier exists
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TierPeriod) Reset() {
+	*x = TierPeriod{}
+	mi := &file_proto_claims_provider_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TierPeriod) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TierPeriod) ProtoMessage() {}
+
+func (x *TierPeriod) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_claims_provider_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TierPeriod.ProtoReflect.Descriptor instead.
+func (*TierPeriod) Descriptor() ([]byte, []int) {
+	return file_proto_claims_provider_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *TierPeriod) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *TierPeriod) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *TierPeriod) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+func (x *TierPeriod) GetPatreonMember() bool {
+	if x != nil {
+		return x.PatreonMember
+	}
+	return false
+}
+
+type PaymentDeclined struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Charge        string                 `protobuf:"bytes,1,opt,name=charge,proto3" json:"charge,omitempty"` // renewal | first
+	PatreonUserId string                 `protobuf:"bytes,2,opt,name=patreon_user_id,json=patreonUserId,proto3" json:"patreon_user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PaymentDeclined) Reset() {
+	*x = PaymentDeclined{}
+	mi := &file_proto_claims_provider_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PaymentDeclined) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PaymentDeclined) ProtoMessage() {}
+
+func (x *PaymentDeclined) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_claims_provider_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PaymentDeclined.ProtoReflect.Descriptor instead.
+func (*PaymentDeclined) Descriptor() ([]byte, []int) {
+	return file_proto_claims_provider_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *PaymentDeclined) GetCharge() string {
+	if x != nil {
+		return x.Charge
+	}
+	return ""
+}
+
+func (x *PaymentDeclined) GetPatreonUserId() string {
+	if x != nil {
+		return x.PatreonUserId
+	}
+	return ""
+}
+
 var File_proto_claims_provider_proto protoreflect.FileDescriptor
 
 const file_proto_claims_provider_proto_rawDesc = "" +
 	"\n" +
-	"\x1bproto/claims-provider.proto\"`\n" +
+	"\x1bproto/claims-provider.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"`\n" +
 	"\n" +
 	"GetRequest\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\x12&\n" +
@@ -496,10 +727,14 @@ const file_proto_claims_provider_proto_rawDesc = "" +
 	"\x05fresh\x18\x03 \x01(\bR\x05fresh\"R\n" +
 	"\vGetResponse\x12\"\n" +
 	"\acontext\x18\x01 \x01(\v2\b.ContextR\acontext\x12\x1f\n" +
-	"\x06claims\x18\x02 \x01(\v2\a.ClaimsR\x06claims\"L\n" +
+	"\x06claims\x18\x02 \x01(\v2\a.ClaimsR\x06claims\"\xd2\x01\n" +
 	"\aContext\x12\x19\n" +
 	"\x04tier\x18\x01 \x01(\v2\x05.TierR\x04tier\x12&\n" +
-	"\x0fpatreon_user_id\x18\x02 \x01(\tR\rpatreonUserId\"*\n" +
+	"\x0fpatreon_user_id\x18\x02 \x01(\tR\rpatreonUserId\x12\x19\n" +
+	"\x04pass\x18\x03 \x01(\v2\x05.PassR\x04pass\x12,\n" +
+	"\vtier_period\x18\x04 \x01(\v2\v.TierPeriodR\n" +
+	"tierPeriod\x12;\n" +
+	"\x10payment_declined\x18\x05 \x01(\v2\x10.PaymentDeclinedR\x0fpaymentDeclined\"*\n" +
 	"\x04Tier\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"/\n" +
@@ -520,7 +755,25 @@ const file_proto_claims_provider_proto_rawDesc = "" +
 	"\x05Embed\x12\x15\n" +
 	"\x06no_ads\x18\x01 \x01(\bR\x05noAds\"\x1d\n" +
 	"\x04Site\x12\x15\n" +
-	"\x06no_ads\x18\x01 \x01(\bR\x05noAds22\n" +
+	"\x06no_ads\x18\x01 \x01(\bR\x05noAds\"\xee\x01\n" +
+	"\x04Pass\x12%\n" +
+	"\fpaid_tier_id\x18\x01 \x01(\rH\x00R\n" +
+	"paidTierId\x88\x01\x01\x129\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x125\n" +
+	"\bended_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x12\x18\n" +
+	"\aunknown\x18\x04 \x01(\bR\aunknown\x12\"\n" +
+	"\treal_tier\x18\x05 \x01(\v2\x05.TierR\brealTierB\x0f\n" +
+	"\r_paid_tier_id\"\x8d\x01\n" +
+	"\n" +
+	"TierPeriod\x12\x16\n" +
+	"\x06source\x18\x01 \x01(\tR\x06source\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12*\n" +
+	"\x02at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12%\n" +
+	"\x0epatreon_member\x18\x04 \x01(\bR\rpatreonMember\"Q\n" +
+	"\x0fPaymentDeclined\x12\x16\n" +
+	"\x06charge\x18\x01 \x01(\tR\x06charge\x12&\n" +
+	"\x0fpatreon_user_id\x18\x02 \x01(\tR\rpatreonUserId22\n" +
 	"\x0eClaimsProvider\x12 \n" +
 	"\x03Get\x12\v.GetRequest\x1a\f.GetResponseB\x04Z\x02./b\x06proto3"
 
@@ -536,33 +789,44 @@ func file_proto_claims_provider_proto_rawDescGZIP() []byte {
 	return file_proto_claims_provider_proto_rawDescData
 }
 
-var file_proto_claims_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_proto_claims_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_proto_claims_provider_proto_goTypes = []any{
-	(*GetRequest)(nil),  // 0: GetRequest
-	(*GetResponse)(nil), // 1: GetResponse
-	(*Context)(nil),     // 2: Context
-	(*Tier)(nil),        // 3: Tier
-	(*Vault)(nil),       // 4: Vault
-	(*Claims)(nil),      // 5: Claims
-	(*Connection)(nil),  // 6: Connection
-	(*Embed)(nil),       // 7: Embed
-	(*Site)(nil),        // 8: Site
+	(*GetRequest)(nil),            // 0: GetRequest
+	(*GetResponse)(nil),           // 1: GetResponse
+	(*Context)(nil),               // 2: Context
+	(*Tier)(nil),                  // 3: Tier
+	(*Vault)(nil),                 // 4: Vault
+	(*Claims)(nil),                // 5: Claims
+	(*Connection)(nil),            // 6: Connection
+	(*Embed)(nil),                 // 7: Embed
+	(*Site)(nil),                  // 8: Site
+	(*Pass)(nil),                  // 9: Pass
+	(*TierPeriod)(nil),            // 10: TierPeriod
+	(*PaymentDeclined)(nil),       // 11: PaymentDeclined
+	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
 }
 var file_proto_claims_provider_proto_depIdxs = []int32{
-	2, // 0: GetResponse.context:type_name -> Context
-	5, // 1: GetResponse.claims:type_name -> Claims
-	3, // 2: Context.tier:type_name -> Tier
-	6, // 3: Claims.connection:type_name -> Connection
-	7, // 4: Claims.embed:type_name -> Embed
-	8, // 5: Claims.site:type_name -> Site
-	4, // 6: Claims.vault:type_name -> Vault
-	0, // 7: ClaimsProvider.Get:input_type -> GetRequest
-	1, // 8: ClaimsProvider.Get:output_type -> GetResponse
-	8, // [8:9] is the sub-list for method output_type
-	7, // [7:8] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	2,  // 0: GetResponse.context:type_name -> Context
+	5,  // 1: GetResponse.claims:type_name -> Claims
+	3,  // 2: Context.tier:type_name -> Tier
+	9,  // 3: Context.pass:type_name -> Pass
+	10, // 4: Context.tier_period:type_name -> TierPeriod
+	11, // 5: Context.payment_declined:type_name -> PaymentDeclined
+	6,  // 6: Claims.connection:type_name -> Connection
+	7,  // 7: Claims.embed:type_name -> Embed
+	8,  // 8: Claims.site:type_name -> Site
+	4,  // 9: Claims.vault:type_name -> Vault
+	12, // 10: Pass.expires_at:type_name -> google.protobuf.Timestamp
+	12, // 11: Pass.ended_at:type_name -> google.protobuf.Timestamp
+	3,  // 12: Pass.real_tier:type_name -> Tier
+	12, // 13: TierPeriod.at:type_name -> google.protobuf.Timestamp
+	0,  // 14: ClaimsProvider.Get:input_type -> GetRequest
+	1,  // 15: ClaimsProvider.Get:output_type -> GetResponse
+	15, // [15:16] is the sub-list for method output_type
+	14, // [14:15] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_proto_claims_provider_proto_init() }
@@ -572,13 +836,14 @@ func file_proto_claims_provider_proto_init() {
 	}
 	file_proto_claims_provider_proto_msgTypes[4].OneofWrappers = []any{}
 	file_proto_claims_provider_proto_msgTypes[6].OneofWrappers = []any{}
+	file_proto_claims_provider_proto_msgTypes[9].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_claims_provider_proto_rawDesc), len(file_proto_claims_provider_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
