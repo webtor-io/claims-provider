@@ -1,7 +1,11 @@
 package services
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"runtime/debug"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/webtor-io/claims-provider/models"
@@ -29,5 +33,48 @@ func (s *Store) contextFailed(c *models.Claims, src, part string, err error, sta
 		c.PassFailed = true
 	case contextPartPeriod:
 		c.PeriodFailed = true
+	}
+}
+
+// contextPart is one context read after the tier lookup. It fills its fields
+// of c, or returns an error and leaves them nil.
+type contextPart func(ctx context.Context, c *models.Claims, src, key string) error
+
+// contextBudget is the most one key's context reads may take together.
+const contextBudget = time.Second
+
+// addContext never fails the record: an error, a timeout or a panic of a part
+// leaves its fields nil and is counted. The budget leaves the other key's main
+// lookup its full dbTimeout: the gRPC deadline of the caller (web-ui, 10 s) is
+// shared by both keys. s.pass / s.period nil means no reads (tests with a
+// stubbed fetch; s.period until it is wired).
+func (s *Store) addContext(ctx context.Context, c *models.Claims, src, key string) {
+	budget := contextBudget
+	if dl, ok := ctx.Deadline(); ok {
+		budget = min(budget, time.Until(dl)-s.dbTimeout)
+	}
+	ctx, cancel := context.WithTimeout(ctx, max(budget, 0))
+	defer cancel()
+	for _, p := range []struct {
+		name string
+		f    contextPart
+	}{{contextPartPass, s.pass}, {contextPartPeriod, s.period}} {
+		if p.f == nil {
+			continue
+		}
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					s.contextFailed(c, src, p.name, fmt.Errorf("panic: %v", r), debug.Stack())
+				}
+			}()
+			if budget <= 0 {
+				s.contextFailed(c, src, p.name, errNoTimeLeft, nil)
+				return
+			}
+			if err := p.f(ctx, c, src, key); err != nil {
+				s.contextFailed(c, src, p.name, err, nil)
+			}
+		}()
 	}
 }
