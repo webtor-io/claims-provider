@@ -156,6 +156,14 @@ func TestGRPCGet_PassUnknown(t *testing.T) {
 			t.Fatalf("pass = %v, want known pass but no paid_tier_id", p)
 		}
 	})
+	t.Run("pass wins, patreon record failed", func(t *testing.T) {
+		resp := fpGet(t, withPass(free, silver), nil, preq)
+		p := resp.Context.GetPass()
+		tierIs(t, resp.Context.Tier, 2, "silver")
+		if resp.Context.PatreonUserId != "" || p.PaidTierId != nil || p.GetUnknown() {
+			t.Fatalf("patreon_user_id = %q, pass = %v, want empty, no paid_tier_id, known", resp.Context.PatreonUserId, p)
+		}
+	})
 	t.Run("empty address", func(t *testing.T) {
 		p := fpGet(t, &models.Claims{TierID: 0, TierName: "free"}, nil, &pb.GetRequest{Email: ""}).Context.GetPass()
 		if p.GetUnknown() {

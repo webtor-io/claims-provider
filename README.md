@@ -20,7 +20,7 @@ API
 - gRPC service: ClaimsProvider
 - Method: Get(GetRequest{email}) -> GetResponse{context, claims}
 - `fresh: true` in the request skips the cache: the answer is read from the database and replaces the cached one. For callers that know the membership has just changed (web-ui on a webhook event or a Patreon link).
-- `Context.pass` (field 3) is in every answer of a provider that reads the friends pass; no `pass` means an older provider. `paid_tier_id` is the tier the user really pays for (absent: unknown). `expires_at` and `real_tier` are set only when the answer's tier comes from a friends pass. `ended_at`: a pass ended within the last 14 days and the answer is free. `unknown`: the pass could not be read, so do not downgrade anyone on this answer. Fields 4-5 are described separately.
+- `Context.pass` (field 3) is in every answer of a provider that reads the friends pass; no `pass` means an older provider. `paid_tier_id` is the tier the user really pays for (absent: unknown). `expires_at` and `real_tier` are set only when the answer's tier comes from a friends pass. `ended_at`: a pass ended within the last 14 days and the answer is free. `unknown`: the pass could not be read, so do not downgrade anyone on this answer. Fields 4-5 (`tier_period`, `payment_declined`) are reserved and not set yet.
 
 Notes
 - Server performs graceful shutdown for gRPC.

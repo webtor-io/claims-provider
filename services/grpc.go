@@ -312,14 +312,14 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 // records. nil (unknown) when a lookup failed or its pass read failed; a record
 // without a read (empty address) counts as 0.
 func paidTierID(recs ...*models.Claims) *uint32 {
-	var max uint32
+	var best uint32
 	for _, r := range recs {
 		if r == nil || r.PassFailed {
 			return nil
 		}
-		if r.PaidTierID != nil && *r.PaidTierID > max {
-			max = *r.PaidTierID
+		if r.PaidTierID != nil && *r.PaidTierID > best {
+			best = *r.PaidTierID
 		}
 	}
-	return &max
+	return &best
 }

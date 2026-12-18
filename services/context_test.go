@@ -387,3 +387,20 @@ func TestAddContext_Budget(t *testing.T) {
 		t.Fatalf("c: flags = pass %v period %v", c.PassFailed, c.PeriodFailed)
 	}
 }
+
+func TestAddContext_CallerCancelDoesNotFailPart(t *testing.T) {
+	st := testStore()
+	st.fetch = bronzeFetch
+	var partErr error
+	ctx, cancel := context.WithCancel(context.Background())
+	st.pass = func(pctx context.Context, _ *models.Claims, _, _ string) error {
+		cancel()
+		partErr = pctx.Err()
+		return partErr
+	}
+	c := &models.Claims{}
+	st.addContext(ctx, c, "email", "a@example.com")
+	if partErr != nil || c.PassFailed {
+		t.Fatalf("part ctx err = %v, PassFailed = %v, want nil, false", partErr, c.PassFailed)
+	}
+}
