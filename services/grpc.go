@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
@@ -202,6 +203,7 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 		anySuccess bool
 		// The records by key; nil when not asked or failed.
 		byPatreon, byEmail *models.Claims
+		emailErr           error
 	)
 	if patreonUserID != "" {
 		c, err := s.store.GetByPatreonID(ctx, patreonUserID)
@@ -220,6 +222,7 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 		c, err := s.store.GetByEmail(ctx, email)
 		if err != nil {
 			lastErr = err
+			emailErr = err
 			withPanicStack(log.WithField("email", email), err).WithError(err).Warn("failed to get claims by email")
 		} else {
 			anySuccess = true
@@ -251,32 +254,72 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 
 	c = cs[0]
 
-	tierPeriod, paymentDeclined := s.mergeSafe(byPatreon, byEmail, patreonUserID != "", c.TierID, false)
+	// The friends pass wins only strictly above the best real source.
+	winner, passWon := c, false
+	if byEmail != nil && byEmail.Pass != nil && byEmail.PassExpiresAt != nil && byEmail.Pass.TierID > c.TierID {
+		winner, passWon = byEmail.Pass, true
+	}
+
+	tierPeriod, paymentDeclined := s.mergeSafe(byPatreon, byEmail, patreonUserID != "", winner.TierID, passWon)
+
+	// New objects only: the records belong to the cache.
+	pass := &pb.Pass{
+		Unknown: email != "" && (emailErr != nil || byEmail != nil && byEmail.PassFailed),
+	}
+	if patreonUserID != "" {
+		pass.PaidTierId = paidTierID(byPatreon, byEmail)
+	} else {
+		pass.PaidTierId = paidTierID(byEmail)
+	}
+	if passWon {
+		pass.ExpiresAt = timestamppb.New(*byEmail.PassExpiresAt)
+		pass.RealTier = &pb.Tier{Id: c.TierID, Name: c.TierName}
+	}
+	if winner.TierID == 0 && byEmail != nil && byEmail.PassEndedAt != nil {
+		pass.EndedAt = timestamppb.New(*byEmail.PassEndedAt)
+	}
 
 	// Build GRPC response
 	return &pb.GetResponse{
 		Context: &pb.Context{
 			Tier: &pb.Tier{
-				Id:   c.TierID,
-				Name: c.TierName,
+				Id:   winner.TierID,
+				Name: winner.TierName,
 			},
 			PatreonUserId:   c.PatreonUserID,
 			TierPeriod:      tierPeriod,
 			PaymentDeclined: paymentDeclined,
+			Pass:            pass,
 		},
 		Claims: &pb.Claims{
 			Connection: &pb.Connection{
-				Rate: c.DownloadRate,
+				Rate: winner.DownloadRate,
 			},
 			Embed: &pb.Embed{
-				NoAds: c.EmbedNoAds,
+				NoAds: winner.EmbedNoAds,
 			},
 			Site: &pb.Site{
-				NoAds: c.SiteNoAds,
+				NoAds: winner.SiteNoAds,
 			},
 			Vault: &pb.Vault{
-				Points: c.VaultPoints,
+				Points: winner.VaultPoints,
 			},
 		},
 	}, nil
+}
+
+// paidTierID is the highest tier the user really pays for over the asked
+// records. nil (unknown) when a lookup failed or its pass read failed; a record
+// without a read (empty address) counts as 0.
+func paidTierID(recs ...*models.Claims) *uint32 {
+	var best uint32
+	for _, r := range recs {
+		if r == nil || r.PassFailed {
+			return nil
+		}
+		if r.PaidTierID != nil && *r.PaidTierID > best {
+			best = *r.PaidTierID
+		}
+	}
+	return &best
 }

@@ -53,7 +53,8 @@ func (s *Store) addContext(ctx context.Context, c *models.Claims, src, key strin
 	if dl, ok := ctx.Deadline(); ok {
 		budget = min(budget, time.Until(dl)-s.dbTimeout)
 	}
-	ctx, cancel := context.WithTimeout(ctx, max(budget, 0))
+	// Caller cancellation must not fail a part: the record is cached for every caller of the key.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), max(budget, 0))
 	defer cancel()
 	for _, p := range []struct {
 		name string
