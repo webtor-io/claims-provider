@@ -80,6 +80,7 @@ func NewStore(c *cli.Context, pg *cs.PG) *Store {
 		dbTimeout: c.Duration(storeDBTimeoutFlag),
 	}
 	s.pass = s.readPass
+	s.period = s.readPeriod
 	return s
 }
 

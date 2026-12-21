@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -262,4 +263,202 @@ func readIndexes(ctx context.Context, db *pg.DB) (indexState, error) {
 		return indexState{}, errors.Wrap(err, "failed to read the message index state")
 	}
 	return st, nil
+}
+
+// periodCandidatesSQL (query 1) reads the rows that can give a key its tier,
+// with the branches of public.claim: any manual row with the exact address
+// suppresses the Patreon row, manual and billing rows reach a patreon: key
+// through the Patreon row's address. ?0 is the key's address, ?1 its Patreon
+// id, ?2 its tier; the side of the other key is NULL and matches nothing.
+const periodCandidatesSQL = `WITH pm AS (
+  SELECT user_id, email, tier_id, trial FROM patreon."member"
+  WHERE user_id = ?1 OR lower(email) = lower(?0)          -- member_user_id_unique, member_email_lower_idx
+)
+SELECT 'patreon' AS source, pm.tier_id, pm.user_id, pm.trial, NULL::timestamptz AS expire_at,
+       EXISTS (SELECT 1 FROM manual."member" mm WHERE mm.email = pm.email) AS suppressed
+  FROM pm
+UNION ALL
+SELECT 'manual', mm.tier_id, NULL, false, mm.expire_at, false FROM manual."member" mm
+ WHERE mm.tier_id = ?2 AND (mm.expire_at > now() OR mm.expire_at IS NULL)
+   AND (lower(mm.email) = lower(?0) OR mm.email IN (SELECT email FROM pm WHERE user_id = ?1))
+UNION ALL
+SELECT 'crypto', bm.tier_id, NULL, false, bm.expire_at, false FROM billing."member" bm
+ WHERE bm.tier_id = ?2 AND bm.expire_at > now()
+   AND (lower(bm.email) = lower(?0) OR lower(bm.email) IN (SELECT lower(email) FROM pm WHERE user_id = ?1));`
+
+// lastMessageSQL (query 2) is the last message of Patreon user ?0. The
+// MATERIALIZED filter keeps the planner off a backward scan of created_at_idx.
+const lastMessageSQL = `WITH h AS MATERIALIZED (
+  SELECT created_at, event, payload FROM patreon.message
+  WHERE patreon.message_user_id(payload) = ?0               -- message_user_id_idx
+)
+SELECT event, created_at, payload->'data'->'attributes' AS attrs
+  FROM h ORDER BY created_at DESC LIMIT 1;`
+
+// patronByEmailSQL (query 3) is the Patreon user id of the last message with
+// address ?0. The expression matches message_member_email_lower_idx exactly.
+const patronByEmailSQL = `WITH c AS MATERIALIZED (
+  SELECT created_at, payload FROM patreon.message
+  WHERE lower(payload->'data'->'attributes'->>'email') = lower(?0)   -- message_member_email_lower_idx
+)
+SELECT patreon.message_user_id(payload) FROM c
+ WHERE patreon.message_user_id(payload) IS NOT NULL
+ ORDER BY created_at DESC LIMIT 1;`
+
+// trialDaysSQL is the trial length of a tier, 0 without one.
+const trialDaysSQL = `SELECT coalesce(max(trial_days), 0) FROM public.price WHERE tier_id = ?`
+
+// manualByEmailSQL: a manual row with the exact address suppresses the
+// Patreon tier, as in public.claim.
+const manualByEmailSQL = `SELECT EXISTS (SELECT 1 FROM manual."member" WHERE email = ?)`
+
+// errNoIndexState: the first index check has no result yet.
+var errNoIndexState = errors.New("message index state not read yet")
+
+// readPeriod is the period part of the context reads (see addContext).
+func (s *Store) readPeriod(ctx context.Context, c *models.Claims, src, key string) error {
+	db, err := s.db()
+	if err != nil {
+		return err
+	}
+	return s.periodFor(ctx, db, c, src, key, time.Now())
+}
+
+// periodFor reads the period of the key's tier when it is paid, the declined
+// Patreon payment when it is free, and sets c.Period and c.Declined in one
+// step at the end: an error leaves both nil. While the first index check
+// runs in another builder, a read that needs an index is unknown
+// (PeriodFailed) but not counted: it is no failure of the database.
+func (s *Store) periodFor(ctx context.Context, db *pg.DB, c *models.Claims, src, key string, now time.Time) error {
+	var (
+		p   *models.Period
+		d   *models.Declined
+		err error
+	)
+	if c.TierID > 0 {
+		p, err = s.tierPeriod(ctx, db, c.TierID, src, key, now)
+	} else {
+		d, err = s.declined(ctx, db, src, key, now)
+	}
+	if errors.Is(err, errNoIndexState) {
+		c.PeriodFailed = true
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	c.Period, c.Declined = p, d
+	return nil
+}
+
+// tierPeriod is the best period among the candidates of the key's tier. It is
+// never nil: without a candidate it carries only PatreonMember.
+func (s *Store) tierPeriod(ctx context.Context, db *pg.DB, tierID uint32, src, key string, now time.Time) (*models.Period, error) {
+	var addr, pid interface{} // untyped nil renders as NULL
+	if src == lookupSourcePatreonID {
+		pid = key
+	} else {
+		addr = key
+	}
+	var rows []periodRow
+	if _, err := db.QueryContext(ctx, &rows, periodCandidatesSQL, addr, pid, tierID); err != nil {
+		return nil, errors.Wrap(err, "failed to read the tier period candidates")
+	}
+	cands, member := periodCandidates(rows, tierID)
+	best := &models.Period{}
+	for _, r := range cands {
+		var p models.Period
+		if r.Source == "patreon" {
+			m, err := s.lastMessage(ctx, db, r.UserID)
+			if err != nil {
+				return nil, err
+			}
+			days := 0
+			if r.Trial {
+				if _, err := db.QueryOneContext(ctx, pg.Scan(&days), trialDaysSQL, r.TierID); err != nil {
+					return nil, errors.Wrap(err, "failed to read the trial length")
+				}
+			}
+			p = patreonPeriod(m, r.Trial, days, now)
+		} else {
+			p = rowPeriod(r)
+		}
+		if betterPeriod(&p, best) {
+			best = &p
+		}
+	}
+	best.PatreonMember = member
+	return best, nil
+}
+
+// declined is the declined payment of the key's patron: the key itself on a
+// patreon: key, the patron of the last message with the key's address on an
+// email: key. The lookup by address runs only on a valid index; without one
+// there is no notice and no failure (the index guard warns).
+func (s *Store) declined(ctx context.Context, db *pg.DB, src, key string, now time.Time) (*models.Declined, error) {
+	uid := key
+	viaEmail := src != lookupSourcePatreonID
+	if viaEmail {
+		st, err := s.messageIndexes(ctx, db)
+		if err != nil || !st.email {
+			return nil, err
+		}
+		_, err = db.QueryOneContext(ctx, pg.Scan(&uid), patronByEmailSQL, key)
+		if errors.Is(err, pg.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, errors.Wrap(err, "failed to find the patron by email")
+		}
+	}
+	m, err := s.lastMessage(ctx, db, uid)
+	if err != nil || m == nil {
+		return nil, err
+	}
+	suppressed := false
+	// A patron without an address matches no manual row (NULL in public.claim).
+	if m.Attrs.Email != "" {
+		if _, err := db.QueryOneContext(ctx, pg.Scan(&suppressed), manualByEmailSQL, m.Attrs.Email); err != nil {
+			return nil, errors.Wrap(err, "failed to read the manual row of the patron")
+		}
+	}
+	return declinedOf(m, uid, key, viaEmail, suppressed, now), nil
+}
+
+// messageIndexes is the state of the message lookup indexes, errNoIndexState
+// while the first check has no result.
+func (s *Store) messageIndexes(ctx context.Context, db *pg.DB) (*indexState, error) {
+	st := s.idx.get(ctx, func(ctx context.Context) (indexState, error) { return readIndexes(ctx, db) })
+	if st == nil {
+		return nil, errNoIndexState
+	}
+	return st, nil
+}
+
+// lastMessage is the last message of Patreon user uid, nil without one. It
+// does not run without its index: it would read the whole table.
+func (s *Store) lastMessage(ctx context.Context, db *pg.DB, uid string) (*patreonMessage, error) {
+	st, err := s.messageIndexes(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	if !st.userID {
+		return nil, errors.New("patreon.message_user_id_idx missing or invalid")
+	}
+	var m patreonMessage
+	var attrs string // go-pg reads []byte as bytea hex, which is no JSON
+	_, err = db.QueryOneContext(ctx, pg.Scan(&m.Event, &m.CreatedAt, &attrs), lastMessageSQL, uid)
+	if errors.Is(err, pg.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to read the last patreon message")
+	}
+	// No attributes leave every field unknown: no date, no notice.
+	if attrs != "" {
+		if err := json.Unmarshal([]byte(attrs), &m.Attrs); err != nil {
+			return nil, errors.Wrap(err, "failed to parse the last patreon message")
+		}
+	}
+	return &m, nil
 }
