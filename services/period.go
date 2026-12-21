@@ -1,9 +1,15 @@
 package services
 
 import (
+	"context"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/go-pg/pg/v10"
+	"github.com/pkg/errors"
+	log "github.com/sirupsen/logrus"
 	"github.com/webtor-io/claims-provider/models"
 )
 
@@ -190,4 +196,70 @@ func declinedOf(m *patreonMessage, uid, keyEmail string, viaEmail, suppressed bo
 		charge = "renewal"
 	}
 	return &models.Declined{Charge: charge, PatreonUserID: uid}
+}
+
+// indexCheckInterval is how often the index guard rereads the catalog.
+const indexCheckInterval = 10 * time.Minute
+
+// indexState says which lookup indexes on patreon.message exist and are
+// valid: message_user_id_idx (the lookup by Patreon id) and
+// message_member_email_lower_idx (the lookup by email). Without its index a
+// lookup reads the whole table.
+type indexState struct{ userID, email bool }
+
+// indexGuard caches the indexState of a Store. The zero value is ready.
+type indexGuard struct {
+	mu        sync.Mutex
+	state     atomic.Pointer[indexState]
+	checkedAt atomic.Int64 // UnixNano of the last check that counts
+}
+
+// get returns the last index state, nil while there is none yet. It checks
+// at first use and then at most once per indexCheckInterval. It never waits:
+// the builder that takes the lock runs the check within its own budget, the
+// others get the last state. A failed check is counted and logged here and
+// keeps the previous state: it never turns into "on" or resets "on" to "off".
+func (g *indexGuard) get(ctx context.Context, check func(context.Context) (indexState, error)) *indexState {
+	st := g.state.Load()
+	// No "st != nil" here: retrying while there is no result is decided in
+	// one place, the checkedAt store below.
+	if time.Since(time.Unix(0, g.checkedAt.Load())) < indexCheckInterval {
+		return st
+	}
+	if !g.mu.TryLock() {
+		return st
+	}
+	defer g.mu.Unlock()
+	ns, err := check(ctx)
+	if err != nil {
+		claimsContextErrorsTotal.WithLabelValues(contextPartPeriod).Inc()
+		log.WithError(err).WithField("part", contextPartPeriod).Warn("claims context index check failed")
+		if st != nil {
+			// A previous state holds until the next interval; without one
+			// the next builder checks again.
+			g.checkedAt.Store(time.Now().UnixNano())
+		}
+		return st
+	}
+	if !ns.email {
+		log.Warn("payment-declined lookup by email off: index missing or invalid")
+	}
+	g.state.Store(&ns)
+	g.checkedAt.Store(time.Now().UnixNano())
+	return &ns
+}
+
+// indexesSQL reads the validity of both lookup indexes from the catalog.
+// to_regclass alone would pass an index a failed CONCURRENTLY build left
+// invalid, hence indisvalid.
+const indexesSQL = `SELECT coalesce((SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass('patreon.message_user_id_idx')), false),
+       coalesce((SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass('patreon.message_member_email_lower_idx')), false)`
+
+// readIndexes is the check behind indexGuard.
+func readIndexes(ctx context.Context, db *pg.DB) (indexState, error) {
+	var st indexState
+	if _, err := db.QueryOneContext(ctx, pg.Scan(&st.userID, &st.email), indexesSQL); err != nil {
+		return indexState{}, errors.Wrap(err, "failed to read the message index state")
+	}
+	return st, nil
 }
