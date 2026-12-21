@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-pg/pg/v10"
 	"github.com/webtor-io/claims-provider/models"
+	"github.com/webtor-io/lazymap"
 )
 
 const pgDay = 24 * time.Hour
@@ -373,5 +374,54 @@ func TestPeriodFor_NoIndexStateYet(t *testing.T) {
 	}
 	if d := periodErrors(t) - before; d != 0 {
 		t.Fatalf("claims_context_errors_total{part=period} +%v, want no count", d)
+	}
+}
+
+// The period is kept per key for periodCacheExpire, past the 1-minute claims
+// cache; a fresh lookup (Forget), another tier or a moment that has passed
+// read it again.
+func TestPeriodPG_CachedUntilForgetOrChange(t *testing.T) {
+	db := periodPG(t)
+	s := &Store{LazyMap: lazymap.New[*models.Claims](&lazymap.Config{Expire: time.Minute, Capacity: 10}), periods: newPeriodCache()}
+	const email = "c1@example.test"
+	day := time.Now().Add(10 * pgDay).Truncate(time.Second)
+	pgManual(t, db, email, 2, &day)
+	read := func(now time.Time) *models.Claims {
+		t.Helper()
+		c := claimsOf(t, db, lookupSourceEmail, email)
+		if err := s.cachedPeriod(context.Background(), db, c, lookupSourceEmail, email, now); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	at := func(c *models.Claims) time.Time {
+		t.Helper()
+		if c.Period == nil || c.Period.At == nil {
+			t.Fatalf("tier %d period %+v, want a moment", c.TierID, c.Period)
+		}
+		return *c.Period.At
+	}
+	setEnd := func(tier int, end time.Time) {
+		pgExec(t, db, `UPDATE manual."member" SET tier_id = ?, expire_at = ? WHERE email = ?`, tier, end, email)
+	}
+
+	if got := at(read(time.Now())); !got.Equal(day) {
+		t.Fatalf("first read %v, want %v", got, day)
+	}
+	setEnd(2, day.Add(5*pgDay))
+	if got := at(read(time.Now())); !got.Equal(day) {
+		t.Fatalf("second read %v, want the cached %v", got, day)
+	}
+	s.Forget(email, "")
+	if got := at(read(time.Now())); !got.Equal(day.Add(5 * pgDay)) {
+		t.Fatalf("after Forget %v, want %v", got, day.Add(5*pgDay))
+	}
+	setEnd(3, day.Add(7*pgDay))
+	if c := read(time.Now()); c.TierID != 3 || !at(c).Equal(day.Add(7*pgDay)) {
+		t.Fatalf("after a tier change: tier %d at %v, want gold at %v", c.TierID, at(c), day.Add(7*pgDay))
+	}
+	setEnd(3, day.Add(9*pgDay))
+	if got := at(read(day.Add(8 * pgDay))); !got.Equal(day.Add(9 * pgDay)) {
+		t.Fatalf("once the cached moment passed %v, want %v", got, day.Add(9*pgDay))
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
 	"github.com/webtor-io/claims-provider/models"
+	"github.com/webtor-io/lazymap"
 )
 
 // patreonAttrs are the data.attributes of a Patreon message that the period
@@ -321,7 +322,65 @@ func (s *Store) readPeriod(ctx context.Context, c *models.Claims, src, key strin
 	if err != nil {
 		return err
 	}
-	return s.periodFor(ctx, db, c, src, key, time.Now())
+	return s.cachedPeriod(ctx, db, c, src, key, time.Now())
+}
+
+// periodCacheExpire is how long a read period is kept per key. The claims
+// cache lasts a minute and nearly every Get misses it, while the period
+// rarely changes without the tier: these reads are 1–3 database round trips
+// on each miss. What changes it is answered by Forget (a fresh lookup after
+// a webhook event or a Patreon link), by another tier of the key, or by its
+// moment passing; another pod's copy can lag up to this long, but only the
+// wording of the same date (next charge or end).
+const periodCacheExpire = 10 * time.Minute
+
+// periodEntry is a read period of a key and the tier it was read for.
+type periodEntry struct {
+	tierID   uint32
+	period   *models.Period
+	declined *models.Declined
+}
+
+// stale: read for another tier, or its moment has come.
+func (e *periodEntry) stale(tierID uint32, now time.Time) bool {
+	return e.tierID != tierID || (e.period != nil && e.period.At != nil && !e.period.At.After(now))
+}
+
+func newPeriodCache() *lazymap.LazyMap[*periodEntry] {
+	return lazymap.New[*periodEntry](&lazymap.Config{Expire: periodCacheExpire, Capacity: 10000})
+}
+
+// cachedPeriod is periodFor through the period cache; a Store without one
+// reads every time. Errors and the unknown index state are not kept.
+func (s *Store) cachedPeriod(ctx context.Context, db *pg.DB, c *models.Claims, src, key string, now time.Time) error {
+	if s.periods == nil {
+		return s.periodFor(ctx, db, c, src, key, now)
+	}
+	build := func() (*periodEntry, error) {
+		r := &models.Claims{TierID: c.TierID}
+		if err := s.periodFor(ctx, db, r, src, key, now); err != nil {
+			return nil, err
+		}
+		if r.PeriodFailed {
+			return nil, errNoIndexState
+		}
+		return &periodEntry{tierID: r.TierID, period: r.Period, declined: r.Declined}, nil
+	}
+	k := src + ":" + key
+	e, err := s.periods.Get(k, build)
+	if err == nil && e.stale(c.TierID, now) {
+		s.periods.Drop(k)
+		e, err = s.periods.Get(k, build)
+	}
+	if errors.Is(err, errNoIndexState) {
+		c.PeriodFailed = true
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	c.Period, c.Declined = e.period, e.declined
+	return nil
 }
 
 // periodFor reads the period of the key's tier when it is paid, the declined
