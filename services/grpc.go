@@ -54,9 +54,50 @@ type GRPC struct {
 }
 
 // mergeContext builds the billing-period and payment-declined parts of the
-// answer from the records by key. A stub here: filled in by a later change.
+// answer from the records by key (nil: not asked or failed). final is the
+// answer's tier. A record whose period part failed counts as unknown, never as
+// "nothing to show", and is not replaced by the other key. The records belong
+// to the cache: the answer is built from new objects, nothing is written back.
 func mergeContext(byPatreon, byEmail *models.Claims, patreonAsked bool, final uint32, passWon bool) (*pb.TierPeriod, *pb.PaymentDeclined) {
-	return nil, nil
+	failed := func(r *models.Claims) bool { return r == nil || r.PeriodFailed }
+
+	var tp *pb.TierPeriod
+	// Without every asked record the patreon_member OR is incomplete: it could
+	// hide the Patreon block of someone who pays Patreon on the other key.
+	if !passWon && !failed(byEmail) && !(patreonAsked && failed(byPatreon)) {
+		var best *models.Period
+		member := false
+		// Fixed order, not the sorted records: on a tie the patreon: record wins.
+		// A period without a source ranks as none, so it never becomes best.
+		for _, r := range []*models.Claims{byPatreon, byEmail} {
+			if r == nil || r.Period == nil {
+				continue
+			}
+			member = member || r.Period.PatreonMember
+			if r.TierID == final && betterPeriod(r.Period, best) {
+				best = r.Period
+			}
+		}
+		if best != nil {
+			tp = &pb.TierPeriod{Source: best.Source, State: best.State, PatreonMember: member}
+			if best.At != nil {
+				tp.At = timestamppb.New(*best.At)
+			}
+		}
+	}
+
+	var pd *pb.PaymentDeclined
+	if final == 0 {
+		// The patron asked by id: only the patreon: record speaks for the payment.
+		r := byEmail
+		if patreonAsked {
+			r = byPatreon
+		}
+		if !failed(r) && r.Declined != nil {
+			pd = &pb.PaymentDeclined{Charge: r.Declined.Charge, PatreonUserId: r.Declined.PatreonUserID}
+		}
+	}
+	return tp, pd
 }
 
 // mergeSafe runs the merge under recover: the server has no recovery
