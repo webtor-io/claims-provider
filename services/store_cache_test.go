@@ -79,3 +79,17 @@ func TestGRPCGet_LoaderPanicLogsStack(t *testing.T) {
 	}
 	t.Fatal("no log line for the failed lookup")
 }
+
+// Forget drops the cached periods of both keys, as it drops their claims.
+func TestForgetDropsCachedPeriods(t *testing.T) {
+	s := &Store{LazyMap: lazymap.New[*models.Claims](&lazymap.Config{Concurrency: 1, Expire: time.Minute, Capacity: 10}), periods: newPeriodCache()}
+	for _, k := range []string{lookupSourceEmail + ":a@example.test", lookupSourcePatreonID + ":p1"} {
+		if _, err := s.periods.Get(k, func() (*periodEntry, error) { return &periodEntry{}, nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Forget("a@example.test", "p1")
+	if keys := s.periods.Keys(); len(keys) != 0 {
+		t.Fatalf("cached periods after Forget: %v", keys)
+	}
+}

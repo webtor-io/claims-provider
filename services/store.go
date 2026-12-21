@@ -66,6 +66,8 @@ type Store struct {
 	pass, period contextPart
 	// idx is the state of the patreon.message lookup indexes the period read needs.
 	idx indexGuard
+	// periods keeps read periods by src:key (see cachedPeriod); nil reads every time.
+	periods *lazymap.LazyMap[*periodEntry]
 }
 
 func NewStore(c *cli.Context, pg *cs.PG) *Store {
@@ -78,6 +80,7 @@ func NewStore(c *cli.Context, pg *cs.PG) *Store {
 			Capacity:    c.Int(storeCacheCapacityFlag),
 		}),
 		dbTimeout: c.Duration(storeDBTimeoutFlag),
+		periods:   newPeriodCache(),
 	}
 	s.pass = s.readPass
 	s.period = s.readPeriod
@@ -126,12 +129,18 @@ func (s *Store) getByPatreonID(ctx context.Context, patreonID string) (claims *m
 	return
 }
 
-// Forget drops the cached answers for email and patreonID, so the next
-// lookups read the database.
+// Forget drops the cached answers and periods for email and patreonID, so
+// the next lookups read the database.
 func (s *Store) Forget(email, patreonID string) {
 	s.LazyMap.Drop("email:" + email)
 	if patreonID != "" {
 		s.LazyMap.Drop("patreon:" + patreonID)
+	}
+	if s.periods != nil {
+		s.periods.Drop(lookupSourceEmail + ":" + email)
+		if patreonID != "" {
+			s.periods.Drop(lookupSourcePatreonID + ":" + patreonID)
+		}
 	}
 }
 
