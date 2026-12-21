@@ -25,4 +25,25 @@ type Claims struct {
 	PassFailed bool `pg:"-"`
 	// The billing-period part of this key's lookup did not complete.
 	PeriodFailed bool `pg:"-"`
+	// When this key's tier renews or ends, read only when TierID > 0; the
+	// declined Patreon payment, read only when TierID == 0. nil without
+	// PeriodFailed: read, nothing to show.
+	Period   *Period   `pg:"-"`
+	Declined *Declined `pg:"-"`
+}
+
+// Period of a key's tier. Source: patreon | crypto | manual | "" (no candidate).
+// State: renewing | cancelled | trial | prepaid | fixed | "" (no honest date);
+// At is nil exactly when State is "". PatreonMember: the person has a
+// patreon.member row of any tier.
+type Period struct {
+	Source, State string
+	At            *time.Time
+	PatreonMember bool
+}
+
+// Declined is a failed Patreon charge that may still recover by itself.
+// Charge: renewal | first.
+type Declined struct {
+	Charge, PatreonUserID string
 }
