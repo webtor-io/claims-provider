@@ -3,6 +3,7 @@
 -- in CLAIMS_TEST_SNAPSHOT; dropping public.tier takes claim and both functions with it.
 DROP SCHEMA IF EXISTS patreon, manual, billing, pass CASCADE;
 DROP TABLE IF EXISTS public.tier CASCADE;
+DROP TABLE IF EXISTS public.price, public.price_x CASCADE;
 CREATE SCHEMA patreon;
 CREATE SCHEMA manual;
 CREATE SCHEMA billing;
@@ -26,4 +27,8 @@ CREATE TABLE manual.member (email text PRIMARY KEY, tier_id smallint NOT NULL, e
 CREATE TABLE billing.member (
     email text NOT NULL, tier_id smallint NOT NULL, expire_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (email, tier_id)
+);
+CREATE TABLE public.price (
+    tier_id smallint NOT NULL, period_days integer NOT NULL, trial_days smallint NOT NULL DEFAULT 0,
+    PRIMARY KEY (tier_id, period_days)
 );

@@ -225,27 +225,30 @@ func TestGRPCGet_FreshSkipsTheCache(t *testing.T) {
 		return &c, nil
 	}
 	g := &GRPC{store: st}
-	get := func(fresh bool) string {
+	// The tier and its period come from the same record, so they turn together.
+	get := func(fresh bool) (string, *pb.TierPeriod) {
 		t.Helper()
 		resp, err := g.Get(context.Background(), &pb.GetRequest{Email: "a@b.c", PatreonUserId: "777", Fresh: fresh})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return resp.Context.Tier.Name
+		return resp.Context.Tier.Name, resp.Context.GetTierPeriod()
 	}
 
-	if got := get(false); got != "free" {
-		t.Fatalf("first answer %q, want free", got)
+	if got, tp := get(false); got != "free" || tp != nil {
+		t.Fatalf("first answer %q with period %v, want free without one", got, tp)
 	}
-	tier = &models.Claims{TierID: 2, TierName: "silver"} // the payment lands
-	if got := get(false); got != "free" {
-		t.Fatalf("cached answer %q, want the cached free", got)
+	renews := time.Now().Add(30 * 24 * time.Hour)
+	tier = &models.Claims{TierID: 2, TierName: "silver", // the payment lands
+		Period: &models.Period{Source: "patreon", State: "renewing", At: &renews}}
+	if got, tp := get(false); got != "free" || tp != nil {
+		t.Fatalf("cached answer %q with period %v, want the cached free without one", got, tp)
 	}
-	if got := get(true); got != "silver" {
-		t.Fatalf("fresh answer %q, want silver", got)
+	if got, tp := get(true); got != "silver" || tp.GetState() != "renewing" {
+		t.Fatalf("fresh answer %q with period %v, want silver renewing", got, tp)
 	}
-	if got := get(false); got != "silver" {
-		t.Fatalf("answer after a fresh one %q, want silver from the cache", got)
+	if got, tp := get(false); got != "silver" || tp.GetState() != "renewing" {
+		t.Fatalf("answer after a fresh one %q with period %v, want silver renewing from the cache", got, tp)
 	}
 	if reads["email"] != 2 || reads["patreon"] != 2 {
 		t.Fatalf("database reads %v, want 2 by email and 2 by patreon id", reads)

@@ -64,6 +64,8 @@ type Store struct {
 	fetchByPatreonID func(ctx context.Context, patreonID string) (*models.Claims, error)
 	// Context reads run after the tier lookup (see addContext); nil means no reads.
 	pass, period contextPart
+	// idx is the state of the patreon.message lookup indexes the period read needs.
+	idx indexGuard
 }
 
 func NewStore(c *cli.Context, pg *cs.PG) *Store {
@@ -78,6 +80,7 @@ func NewStore(c *cli.Context, pg *cs.PG) *Store {
 		dbTimeout: c.Duration(storeDBTimeoutFlag),
 	}
 	s.pass = s.readPass
+	s.period = s.readPeriod
 	return s
 }
 

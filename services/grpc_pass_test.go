@@ -103,6 +103,23 @@ func TestGRPCGet_PassDoesNotBeatTheSameTier(t *testing.T) {
 	paidIs(t, p, 2)
 }
 
+// A pass of the same tier does not win, so it does not hide the period of
+// the tier the person pays for.
+func TestGRPCGet_SameTierPassKeepsThePeriod(t *testing.T) {
+	at := time.Now().Add(30 * 24 * time.Hour)
+	pat := *silver
+	pat.PatreonUserID, pat.PaidTierID = "pat_1", u32(2)
+	pat.Period = &models.Period{Source: "patreon", State: "renewing", At: &at, PatreonMember: true}
+	resp := fpGet(t, withPass(pat, silver), nil, &pb.GetRequest{Email: "friend@example.test"})
+	if e := resp.Context.GetPass().GetExpiresAt(); e != nil {
+		t.Fatalf("pass expires_at = %v, want none: the pass did not win", e)
+	}
+	tp := resp.Context.GetTierPeriod()
+	if tp.GetState() != "renewing" || !tp.GetAt().AsTime().Equal(at) {
+		t.Fatalf("tier_period = %v, want renewing at %v", tp, at)
+	}
+}
+
 func TestGRPCGet_PassOverManualBronze(t *testing.T) {
 	resp := fpGet(t, withPass(models.Claims{TierID: 1, TierName: "bronze", PaidTierID: u32(0)}, silver), nil, &pb.GetRequest{Email: "friend@example.test"})
 	p := resp.Context.GetPass()

@@ -47,7 +47,7 @@ const contextBudget = time.Second
 // leaves its fields nil and is counted. The budget leaves the other key's main
 // lookup its full dbTimeout: the gRPC deadline of the caller (web-ui, 10 s) is
 // shared by both keys. s.pass / s.period nil means no reads (tests with a
-// stubbed fetch; s.period until it is wired).
+// stubbed fetch).
 func (s *Store) addContext(ctx context.Context, c *models.Claims, src, key string) {
 	budget := contextBudget
 	if dl, ok := ctx.Deadline(); ok {

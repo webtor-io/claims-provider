@@ -162,12 +162,18 @@ func TestQueryPassPG(t *testing.T) {
 	}
 }
 
-func TestNewStoreWiresThePassRead(t *testing.T) {
+// Every Get test builds its own Store, so only this test fails when a context
+// read is not wired.
+func TestNewStoreWiresTheContextReads(t *testing.T) {
 	set := flag.NewFlagSet("t", flag.ContinueOnError)
 	for _, f := range RegisterStoreFlags(nil) {
 		f.Apply(set)
 	}
-	if st := NewStore(cli.NewContext(nil, set, nil), nil); st.pass == nil {
-		t.Fatal("NewStore does not wire the friends pass read")
+	st := NewStore(cli.NewContext(nil, set, nil), nil)
+	if st.pass == nil {
+		t.Error("NewStore does not wire the friends pass read")
+	}
+	if st.period == nil {
+		t.Error("NewStore does not wire the tier period read")
 	}
 }
