@@ -30,6 +30,9 @@ type Claims struct {
 	// PeriodFailed: read, nothing to show.
 	Period   *Period   `pg:"-"`
 	Declined *Declined `pg:"-"`
+	// A Patreon free trial was ever seen for this key; read only when
+	// TierID == 0; false when not read or failed.
+	HadTrial bool `pg:"-"`
 }
 
 // Period of a key's tier. Source: patreon | crypto | manual | "" (no candidate).

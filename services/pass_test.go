@@ -176,4 +176,10 @@ func TestNewStoreWiresTheContextReads(t *testing.T) {
 	if st.period == nil {
 		t.Error("NewStore does not wire the tier period read")
 	}
+	if st.trial == nil {
+		t.Error("NewStore does not wire the past trial read")
+	}
+	if st.trials == nil {
+		t.Error("NewStore does not create the trial cache")
+	}
 }

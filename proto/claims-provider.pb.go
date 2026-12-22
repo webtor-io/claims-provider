@@ -148,8 +148,12 @@ type Context struct {
 	TierPeriod *TierPeriod `protobuf:"bytes,4,opt,name=tier_period,json=tierPeriod,proto3" json:"tier_period,omitempty"`
 	// Only on a free answer.
 	PaymentDeclined *PaymentDeclined `protobuf:"bytes,5,opt,name=payment_declined,json=paymentDeclined,proto3" json:"payment_declined,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// A Patreon free trial was ever seen for this email or Patreon id
+	// (patreon.message, is_free_trial = true). Read only on a free answer
+	// (tier.id = 0); false on a paid one and when the read failed.
+	HadTrial      bool `protobuf:"varint,6,opt,name=had_trial,json=hadTrial,proto3" json:"had_trial,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Context) Reset() {
@@ -215,6 +219,13 @@ func (x *Context) GetPaymentDeclined() *PaymentDeclined {
 		return x.PaymentDeclined
 	}
 	return nil
+}
+
+func (x *Context) GetHadTrial() bool {
+	if x != nil {
+		return x.HadTrial
+	}
+	return false
 }
 
 type Tier struct {
@@ -727,14 +738,15 @@ const file_proto_claims_provider_proto_rawDesc = "" +
 	"\x05fresh\x18\x03 \x01(\bR\x05fresh\"R\n" +
 	"\vGetResponse\x12\"\n" +
 	"\acontext\x18\x01 \x01(\v2\b.ContextR\acontext\x12\x1f\n" +
-	"\x06claims\x18\x02 \x01(\v2\a.ClaimsR\x06claims\"\xd2\x01\n" +
+	"\x06claims\x18\x02 \x01(\v2\a.ClaimsR\x06claims\"\xef\x01\n" +
 	"\aContext\x12\x19\n" +
 	"\x04tier\x18\x01 \x01(\v2\x05.TierR\x04tier\x12&\n" +
 	"\x0fpatreon_user_id\x18\x02 \x01(\tR\rpatreonUserId\x12\x19\n" +
 	"\x04pass\x18\x03 \x01(\v2\x05.PassR\x04pass\x12,\n" +
 	"\vtier_period\x18\x04 \x01(\v2\v.TierPeriodR\n" +
 	"tierPeriod\x12;\n" +
-	"\x10payment_declined\x18\x05 \x01(\v2\x10.PaymentDeclinedR\x0fpaymentDeclined\"*\n" +
+	"\x10payment_declined\x18\x05 \x01(\v2\x10.PaymentDeclinedR\x0fpaymentDeclined\x12\x1b\n" +
+	"\thad_trial\x18\x06 \x01(\bR\bhadTrial\"*\n" +
 	"\x04Tier\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"/\n" +
