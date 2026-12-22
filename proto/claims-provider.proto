@@ -32,6 +32,10 @@ message Context {
     TierPeriod tier_period = 4;
     // Only on a free answer.
     PaymentDeclined payment_declined = 5;
+    // A Patreon free trial was ever seen for this email or Patreon id
+    // (patreon.message, is_free_trial = true). Read only on a free answer
+    // (tier.id = 0); false on a paid one and when the read failed.
+    bool had_trial = 6;
 }
 
 message Tier {

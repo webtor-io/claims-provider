@@ -81,3 +81,52 @@ func TestAddContext_TrialPart(t *testing.T) {
 		t.Fatalf("claims_context_errors_total{part=trial} +%v, want +1", d)
 	}
 }
+
+func TestHadTrial(t *testing.T) {
+	yes, no := &models.Claims{HadTrial: true}, &models.Claims{}
+	for _, c := range []struct {
+		name               string
+		final              uint32
+		byPatreon, byEmail *models.Claims
+		want               bool
+	}{
+		{"free, email record", 0, nil, yes, true},
+		{"free, patreon record only", 0, yes, no, true},
+		{"free, neither", 0, no, no, false},
+		{"free, both lookups failed", 0, nil, nil, false},
+		{"paid answer", 2, nil, yes, false},
+	} {
+		if got := hadTrial(c.final, c.byPatreon, c.byEmail); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestGRPCGet_HadTrial(t *testing.T) {
+	tried := free
+	tried.HadTrial = true
+	triedPat := tried
+	triedPat.PatreonUserID = "pat_1"
+	paid := *silver
+	paid.HadTrial = true
+	plain := free
+	emailOnly := &pb.GetRequest{Email: "a@example.test"}
+	both := &pb.GetRequest{Email: "a@example.test", PatreonUserId: "pat_1"}
+	for _, c := range []struct {
+		name               string
+		byEmail, byPatreon *models.Claims
+		req                *pb.GetRequest
+		want               bool
+	}{
+		{"free with a trial", &tried, nil, emailOnly, true},
+		{"trial seen by patreon id only", &plain, &triedPat, both, true},
+		{"email lookup failed", nil, &triedPat, both, true},
+		{"paid tier", &paid, nil, emailOnly, false},
+		{"pass wins", withPass(tried, silver), nil, emailOnly, false},
+		{"free without a trial", &plain, nil, emailOnly, false},
+	} {
+		if got := fpGet(t, c.byEmail, c.byPatreon, c.req).Context.GetHadTrial(); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}

@@ -331,6 +331,7 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 			TierPeriod:      tierPeriod,
 			PaymentDeclined: paymentDeclined,
 			Pass:            pass,
+			HadTrial:        hadTrial(winner.TierID, byPatreon, byEmail),
 		},
 		Claims: &pb.Claims{
 			Connection: &pb.Connection{
@@ -347,6 +348,20 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 			},
 		},
 	}, nil
+}
+
+// hadTrial: a free answer and a past trial on any record that was read. A nil
+// record (key not asked or its lookup failed) shows no trial.
+func hadTrial(final uint32, recs ...*models.Claims) bool {
+	if final != 0 {
+		return false
+	}
+	for _, r := range recs {
+		if r != nil && r.HadTrial {
+			return true
+		}
+	}
+	return false
 }
 
 // paidTierID is the highest tier the user really pays for over the asked
