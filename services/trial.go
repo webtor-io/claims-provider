@@ -45,7 +45,7 @@ func newTrialCache() *lazymap.LazyMap[bool] {
 // index check runs in another builder the answer is false, neither counted
 // (it is no failure of the database) nor kept: errors never are.
 func (s *Store) trialFor(ctx context.Context, db *pg.DB, c *models.Claims, src, key string) error {
-	read := func() (bool, error) { return s.hadTrial(ctx, db, src, key) }
+	read := func() (bool, error) { return s.readTrialHistory(ctx, db, src, key) }
 	var (
 		had bool
 		err error
@@ -65,8 +65,8 @@ func (s *Store) trialFor(ctx context.Context, db *pg.DB, c *models.Claims, src, 
 	return nil
 }
 
-// hadTrial reads the key's trial history, only through the key's own index.
-func (s *Store) hadTrial(ctx context.Context, db *pg.DB, src, key string) (bool, error) {
+// readTrialHistory reads the key's trial history, only through the key's own index.
+func (s *Store) readTrialHistory(ctx context.Context, db *pg.DB, src, key string) (bool, error) {
 	st, err := s.messageIndexes(ctx, db)
 	if err != nil {
 		return false, err

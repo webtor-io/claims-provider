@@ -82,7 +82,7 @@ func TestGRPCGet_LoaderPanicLogsStack(t *testing.T) {
 
 // Forget drops the cached periods and trial reads of both keys, as it drops
 // their claims.
-func TestForgetDropsCachedPeriods(t *testing.T) {
+func TestForgetDropsCachedContextReads(t *testing.T) {
 	s := &Store{LazyMap: lazymap.New[*models.Claims](&lazymap.Config{Concurrency: 1, Expire: time.Minute, Capacity: 10}),
 		periods: newPeriodCache(), trials: newTrialCache()}
 	for _, k := range []string{lookupSourceEmail + ":a@example.test", lookupSourcePatreonID + ":p1"} {
