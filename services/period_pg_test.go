@@ -346,6 +346,8 @@ func TestPeriodPG_PlansUseTheIndexes(t *testing.T) {
 	for _, q := range []struct{ name, sql, arg, idx string }{
 		{"last message", lastMessageSQL, "p1", "message_user_id_idx"},
 		{"patron by email", patronByEmailSQL, "p1@example.test", "message_member_email_lower_idx"},
+		{"trial by email", trialByEmailSQL, "p1@example.test", "message_member_email_lower_idx"},
+		{"trial by patreon id", trialByPatreonIDSQL, "p1", "message_user_id_idx"},
 	} {
 		var plan pg.Strings
 		if _, err := tx.Query(&plan, "EXPLAIN "+q.sql, q.arg); err != nil {

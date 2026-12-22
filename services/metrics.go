@@ -65,11 +65,11 @@ var (
 	}, []string{"source"})
 
 	// claimsContextErrorsTotal counts context reads (friends pass, billing
-	// period) that failed after a claims lookup. Kept apart from
+	// period, past trial) that failed after a claims lookup. Kept apart from
 	// claimsLookupsTotal: the answer still goes out.
 	claimsContextErrorsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "claims_context_errors_total",
-		Help: "Failed context reads after a claims lookup (friends pass, billing period), by part. Kept apart from claims_lookups_total: the answer still goes out.",
+		Help: "Failed context reads after a claims lookup (friends pass, billing period, past trial), by part. Kept apart from claims_lookups_total: the answer still goes out.",
 	}, []string{"part"})
 )
 
@@ -77,15 +77,17 @@ var (
 const (
 	contextPartPass   = "pass"
 	contextPartPeriod = "period"
+	contextPartTrial  = "trial"
 )
 
 func init() {
 	// promauto registered the two vectors above; the gRPC collector is a
 	// plain Collector and has to be registered by hand.
 	prometheus.MustRegister(grpcMetrics)
-	// Create both series up front so increase() sees the first failure.
+	// Create every series up front so increase() sees the first failure.
 	claimsContextErrorsTotal.WithLabelValues(contextPartPass)
 	claimsContextErrorsTotal.WithLabelValues(contextPartPeriod)
+	claimsContextErrorsTotal.WithLabelValues(contextPartTrial)
 }
 
 // lookupOutcome maps a store lookup result onto a metric label.

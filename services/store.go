@@ -63,11 +63,15 @@ type Store struct {
 	fetch            func(ctx context.Context, email string) (*models.Claims, error)
 	fetchByPatreonID func(ctx context.Context, patreonID string) (*models.Claims, error)
 	// Context reads run after the tier lookup (see addContext); nil means no reads.
-	pass, period contextPart
-	// idx is the state of the patreon.message lookup indexes the period read needs.
+	pass, period, trial contextPart
+	// idx is the state of the patreon.message lookup indexes the period and
+	// trial reads need. A failed catalog check counts as part=period, a
+	// missing or invalid index on the trial read as part=trial.
 	idx indexGuard
 	// periods keeps read periods by src:key (see cachedPeriod); nil reads every time.
 	periods *lazymap.LazyMap[*periodEntry]
+	// trials keeps trial reads by src:key (see trialFor); nil reads every time.
+	trials *lazymap.LazyMap[bool]
 }
 
 func NewStore(c *cli.Context, pg *cs.PG) *Store {
@@ -81,9 +85,11 @@ func NewStore(c *cli.Context, pg *cs.PG) *Store {
 		}),
 		dbTimeout: c.Duration(storeDBTimeoutFlag),
 		periods:   newPeriodCache(),
+		trials:    newTrialCache(),
 	}
 	s.pass = s.readPass
 	s.period = s.readPeriod
+	s.trial = s.readTrial
 	return s
 }
 
@@ -129,8 +135,8 @@ func (s *Store) getByPatreonID(ctx context.Context, patreonID string) (claims *m
 	return
 }
 
-// Forget drops the cached answers and periods for email and patreonID, so
-// the next lookups read the database.
+// Forget drops the cached answers, periods and trial reads for email and
+// patreonID, so the next lookups read the database.
 func (s *Store) Forget(email, patreonID string) {
 	s.LazyMap.Drop("email:" + email)
 	if patreonID != "" {
@@ -140,6 +146,12 @@ func (s *Store) Forget(email, patreonID string) {
 		s.periods.Drop(lookupSourceEmail + ":" + email)
 		if patreonID != "" {
 			s.periods.Drop(lookupSourcePatreonID + ":" + patreonID)
+		}
+	}
+	if s.trials != nil {
+		s.trials.Drop(lookupSourceEmail + ":" + email)
+		if patreonID != "" {
+			s.trials.Drop(lookupSourcePatreonID + ":" + patreonID)
 		}
 	}
 }

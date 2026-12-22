@@ -313,8 +313,13 @@ const trialDaysSQL = `SELECT coalesce(max(trial_days), 0) FROM public.price WHER
 // Patreon tier, as in public.claim.
 const manualByEmailSQL = `SELECT EXISTS (SELECT 1 FROM manual."member" WHERE email = ?)`
 
-// errNoIndexState: the first index check has no result yet.
-var errNoIndexState = errors.New("message index state not read yet")
+var (
+	// errNoIndexState: the first index check has no result yet.
+	errNoIndexState = errors.New("message index state not read yet")
+	// A lookup without its index would read the whole table.
+	errNoUserIDIndex = errors.New("patreon.message_user_id_idx missing or invalid")
+	errNoEmailIndex  = errors.New("patreon.message_member_email_lower_idx missing or invalid")
+)
 
 // readPeriod is the period part of the context reads (see addContext).
 func (s *Store) readPeriod(ctx context.Context, c *models.Claims, src, key string) error {
@@ -502,7 +507,7 @@ func (s *Store) lastMessage(ctx context.Context, db *pg.DB, uid string) (*patreo
 		return nil, err
 	}
 	if !st.userID {
-		return nil, errors.New("patreon.message_user_id_idx missing or invalid")
+		return nil, errNoUserIDIndex
 	}
 	var m patreonMessage
 	var attrs string // go-pg reads []byte as bytea hex, which is no JSON

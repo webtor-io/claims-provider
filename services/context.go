@@ -46,8 +46,8 @@ const contextBudget = time.Second
 // addContext never fails the record: an error, a timeout or a panic of a part
 // leaves its fields nil and is counted. The budget leaves the other key's main
 // lookup its full dbTimeout: the gRPC deadline of the caller (web-ui, 10 s) is
-// shared by both keys. s.pass / s.period nil means no reads (tests with a
-// stubbed fetch).
+// shared by both keys. s.pass / s.period / s.trial nil means no reads (tests
+// with a stubbed fetch).
 func (s *Store) addContext(ctx context.Context, c *models.Claims, src, key string) {
 	budget := contextBudget
 	if dl, ok := ctx.Deadline(); ok {
@@ -59,7 +59,7 @@ func (s *Store) addContext(ctx context.Context, c *models.Claims, src, key strin
 	for _, p := range []struct {
 		name string
 		f    contextPart
-	}{{contextPartPass, s.pass}, {contextPartPeriod, s.period}} {
+	}{{contextPartPass, s.pass}, {contextPartPeriod, s.period}, {contextPartTrial, s.trial}} {
 		if p.f == nil {
 			continue
 		}
