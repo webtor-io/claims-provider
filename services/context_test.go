@@ -27,8 +27,8 @@ func bronzeFetch(context.Context, string) (*models.Claims, error) {
 // Must stay the first test of the package's first test file: once any test has
 // counted a failure, every series exists anyway.
 func TestContextErrorSeriesExistAtStart(t *testing.T) {
-	if n := testutil.CollectAndCount(claimsContextErrorsTotal); n != 3 {
-		t.Fatalf("claims_context_errors_total series = %d, want 3 (pass, period, trial) before any failure", n)
+	if n := testutil.CollectAndCount(claimsContextErrorsTotal); n != 4 {
+		t.Fatalf("claims_context_errors_total series = %d, want 4 (pass, period, trial, terms) before any failure", n)
 	}
 }
 

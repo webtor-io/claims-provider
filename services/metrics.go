@@ -65,11 +65,11 @@ var (
 	}, []string{"source"})
 
 	// claimsContextErrorsTotal counts context reads (friends pass, billing
-	// period, past trial) that failed after a claims lookup. Kept apart from
-	// claimsLookupsTotal: the answer still goes out.
+	// period, past trial, trial terms) that failed after a claims lookup. Kept
+	// apart from claimsLookupsTotal: the answer still goes out.
 	claimsContextErrorsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "claims_context_errors_total",
-		Help: "Failed context reads after a claims lookup (friends pass, billing period, past trial), by part. Kept apart from claims_lookups_total: the answer still goes out.",
+		Help: "Failed context reads after a claims lookup (friends pass, billing period, past trial, trial terms), by part. Kept apart from claims_lookups_total: the answer still goes out.",
 	}, []string{"part"})
 )
 
@@ -78,6 +78,7 @@ const (
 	contextPartPass   = "pass"
 	contextPartPeriod = "period"
 	contextPartTrial  = "trial"
+	contextPartTerms  = "terms"
 )
 
 func init() {
@@ -88,6 +89,7 @@ func init() {
 	claimsContextErrorsTotal.WithLabelValues(contextPartPass)
 	claimsContextErrorsTotal.WithLabelValues(contextPartPeriod)
 	claimsContextErrorsTotal.WithLabelValues(contextPartTrial)
+	claimsContextErrorsTotal.WithLabelValues(contextPartTerms)
 }
 
 // lookupOutcome maps a store lookup result onto a metric label.
