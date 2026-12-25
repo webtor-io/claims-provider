@@ -52,6 +52,19 @@ message Claims {
     Embed embed = 2;
     Site site = 3;
     Vault vault = 4;
+    // What the tier of this answer lets an account try free. Empty: nothing,
+    // or the terms could not be read.
+    repeated Trial trials = 5;
+}
+
+// Terms of a free try of one paid feature. Not the membership's free trial:
+// that one is Context.had_trial.
+message Trial {
+    string kind = 1;
+    uint32 resources = 2;       // tries per account
+    uint32 days = 3;
+    optional uint32 max_gb = 4; // the largest torrent; absent: none set
+    optional uint64 rate = 5;   // Mbit/s; absent: the speed is not changed
 }
 
 message Connection {
