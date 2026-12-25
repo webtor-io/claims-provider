@@ -22,6 +22,60 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// What is tried. The numbers are stored: public.tier_trial.kind here and
+// public.reward.kind in web-ui. Never renumber or reuse one.
+type TrialKind int32
+
+const (
+	TrialKind_TRIAL_KIND_UNSPECIFIED TrialKind = 0
+	TrialKind_TRIAL_KIND_VAULT       TrialKind = 1 // keeps one torrent in the Vault
+	TrialKind_TRIAL_KIND_FILM        TrialKind = 2 // plays one file of a torrent at the plan's speed
+	TrialKind_TRIAL_KIND_STREMIO     TrialKind = 3 // plays one title in Stremio
+)
+
+// Enum value maps for TrialKind.
+var (
+	TrialKind_name = map[int32]string{
+		0: "TRIAL_KIND_UNSPECIFIED",
+		1: "TRIAL_KIND_VAULT",
+		2: "TRIAL_KIND_FILM",
+		3: "TRIAL_KIND_STREMIO",
+	}
+	TrialKind_value = map[string]int32{
+		"TRIAL_KIND_UNSPECIFIED": 0,
+		"TRIAL_KIND_VAULT":       1,
+		"TRIAL_KIND_FILM":        2,
+		"TRIAL_KIND_STREMIO":     3,
+	}
+)
+
+func (x TrialKind) Enum() *TrialKind {
+	p := new(TrialKind)
+	*p = x
+	return p
+}
+
+func (x TrialKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TrialKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_claims_provider_proto_enumTypes[0].Descriptor()
+}
+
+func (TrialKind) Type() protoreflect.EnumType {
+	return &file_proto_claims_provider_proto_enumTypes[0]
+}
+
+func (x TrialKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use TrialKind.Descriptor instead.
+func (TrialKind) EnumDescriptor() ([]byte, []int) {
+	return file_proto_claims_provider_proto_rawDescGZIP(), []int{0}
+}
+
 type GetRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Email         string                 `protobuf:"bytes,1,opt,name=email,proto3" json:"email,omitempty"`
@@ -406,7 +460,7 @@ func (x *Claims) GetTrials() []*Trial {
 // that one is Context.had_trial.
 type Trial struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	Kind          TrialKind              `protobuf:"varint,1,opt,name=kind,proto3,enum=TrialKind" json:"kind,omitempty"`
 	Resources     uint32                 `protobuf:"varint,2,opt,name=resources,proto3" json:"resources,omitempty"` // tries per account
 	Days          uint32                 `protobuf:"varint,3,opt,name=days,proto3" json:"days,omitempty"`
 	MaxGb         *uint32                `protobuf:"varint,4,opt,name=max_gb,json=maxGb,proto3,oneof" json:"max_gb,omitempty"` // the largest torrent; absent: none set
@@ -445,11 +499,11 @@ func (*Trial) Descriptor() ([]byte, []int) {
 	return file_proto_claims_provider_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *Trial) GetKind() string {
+func (x *Trial) GetKind() TrialKind {
 	if x != nil {
 		return x.Kind
 	}
-	return ""
+	return TrialKind_TRIAL_KIND_UNSPECIFIED
 }
 
 func (x *Trial) GetResources() uint32 {
@@ -848,9 +902,10 @@ const file_proto_claims_provider_proto_rawDesc = "" +
 	"\x05embed\x18\x02 \x01(\v2\x06.EmbedR\x05embed\x12\x19\n" +
 	"\x04site\x18\x03 \x01(\v2\x05.SiteR\x04site\x12\x1c\n" +
 	"\x05vault\x18\x04 \x01(\v2\x06.VaultR\x05vault\x12\x1e\n" +
-	"\x06trials\x18\x05 \x03(\v2\x06.TrialR\x06trials\"\x96\x01\n" +
-	"\x05Trial\x12\x12\n" +
-	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x1c\n" +
+	"\x06trials\x18\x05 \x03(\v2\x06.TrialR\x06trials\"\xa2\x01\n" +
+	"\x05Trial\x12\x1e\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\n" +
+	".TrialKindR\x04kind\x12\x1c\n" +
 	"\tresources\x18\x02 \x01(\rR\tresources\x12\x12\n" +
 	"\x04days\x18\x03 \x01(\rR\x04days\x12\x1a\n" +
 	"\x06max_gb\x18\x04 \x01(\rH\x00R\x05maxGb\x88\x01\x01\x12\x17\n" +
@@ -882,7 +937,12 @@ const file_proto_claims_provider_proto_rawDesc = "" +
 	"\x0epatreon_member\x18\x04 \x01(\bR\rpatreonMember\"Q\n" +
 	"\x0fPaymentDeclined\x12\x16\n" +
 	"\x06charge\x18\x01 \x01(\tR\x06charge\x12&\n" +
-	"\x0fpatreon_user_id\x18\x02 \x01(\tR\rpatreonUserId22\n" +
+	"\x0fpatreon_user_id\x18\x02 \x01(\tR\rpatreonUserId*j\n" +
+	"\tTrialKind\x12\x1a\n" +
+	"\x16TRIAL_KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10TRIAL_KIND_VAULT\x10\x01\x12\x13\n" +
+	"\x0fTRIAL_KIND_FILM\x10\x02\x12\x16\n" +
+	"\x12TRIAL_KIND_STREMIO\x10\x0322\n" +
 	"\x0eClaimsProvider\x12 \n" +
 	"\x03Get\x12\v.GetRequest\x1a\f.GetResponseB\x04Z\x02./b\x06proto3"
 
@@ -898,46 +958,49 @@ func file_proto_claims_provider_proto_rawDescGZIP() []byte {
 	return file_proto_claims_provider_proto_rawDescData
 }
 
+var file_proto_claims_provider_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_proto_claims_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_proto_claims_provider_proto_goTypes = []any{
-	(*GetRequest)(nil),            // 0: GetRequest
-	(*GetResponse)(nil),           // 1: GetResponse
-	(*Context)(nil),               // 2: Context
-	(*Tier)(nil),                  // 3: Tier
-	(*Vault)(nil),                 // 4: Vault
-	(*Claims)(nil),                // 5: Claims
-	(*Trial)(nil),                 // 6: Trial
-	(*Connection)(nil),            // 7: Connection
-	(*Embed)(nil),                 // 8: Embed
-	(*Site)(nil),                  // 9: Site
-	(*Pass)(nil),                  // 10: Pass
-	(*TierPeriod)(nil),            // 11: TierPeriod
-	(*PaymentDeclined)(nil),       // 12: PaymentDeclined
-	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
+	(TrialKind)(0),                // 0: TrialKind
+	(*GetRequest)(nil),            // 1: GetRequest
+	(*GetResponse)(nil),           // 2: GetResponse
+	(*Context)(nil),               // 3: Context
+	(*Tier)(nil),                  // 4: Tier
+	(*Vault)(nil),                 // 5: Vault
+	(*Claims)(nil),                // 6: Claims
+	(*Trial)(nil),                 // 7: Trial
+	(*Connection)(nil),            // 8: Connection
+	(*Embed)(nil),                 // 9: Embed
+	(*Site)(nil),                  // 10: Site
+	(*Pass)(nil),                  // 11: Pass
+	(*TierPeriod)(nil),            // 12: TierPeriod
+	(*PaymentDeclined)(nil),       // 13: PaymentDeclined
+	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
 }
 var file_proto_claims_provider_proto_depIdxs = []int32{
-	2,  // 0: GetResponse.context:type_name -> Context
-	5,  // 1: GetResponse.claims:type_name -> Claims
-	3,  // 2: Context.tier:type_name -> Tier
-	10, // 3: Context.pass:type_name -> Pass
-	11, // 4: Context.tier_period:type_name -> TierPeriod
-	12, // 5: Context.payment_declined:type_name -> PaymentDeclined
-	7,  // 6: Claims.connection:type_name -> Connection
-	8,  // 7: Claims.embed:type_name -> Embed
-	9,  // 8: Claims.site:type_name -> Site
-	4,  // 9: Claims.vault:type_name -> Vault
-	6,  // 10: Claims.trials:type_name -> Trial
-	13, // 11: Pass.expires_at:type_name -> google.protobuf.Timestamp
-	13, // 12: Pass.ended_at:type_name -> google.protobuf.Timestamp
-	3,  // 13: Pass.real_tier:type_name -> Tier
-	13, // 14: TierPeriod.at:type_name -> google.protobuf.Timestamp
-	0,  // 15: ClaimsProvider.Get:input_type -> GetRequest
-	1,  // 16: ClaimsProvider.Get:output_type -> GetResponse
-	16, // [16:17] is the sub-list for method output_type
-	15, // [15:16] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	3,  // 0: GetResponse.context:type_name -> Context
+	6,  // 1: GetResponse.claims:type_name -> Claims
+	4,  // 2: Context.tier:type_name -> Tier
+	11, // 3: Context.pass:type_name -> Pass
+	12, // 4: Context.tier_period:type_name -> TierPeriod
+	13, // 5: Context.payment_declined:type_name -> PaymentDeclined
+	8,  // 6: Claims.connection:type_name -> Connection
+	9,  // 7: Claims.embed:type_name -> Embed
+	10, // 8: Claims.site:type_name -> Site
+	5,  // 9: Claims.vault:type_name -> Vault
+	7,  // 10: Claims.trials:type_name -> Trial
+	0,  // 11: Trial.kind:type_name -> TrialKind
+	14, // 12: Pass.expires_at:type_name -> google.protobuf.Timestamp
+	14, // 13: Pass.ended_at:type_name -> google.protobuf.Timestamp
+	4,  // 14: Pass.real_tier:type_name -> Tier
+	14, // 15: TierPeriod.at:type_name -> google.protobuf.Timestamp
+	1,  // 16: ClaimsProvider.Get:input_type -> GetRequest
+	2,  // 17: ClaimsProvider.Get:output_type -> GetResponse
+	17, // [17:18] is the sub-list for method output_type
+	16, // [16:17] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_proto_claims_provider_proto_init() }
@@ -954,13 +1017,14 @@ func file_proto_claims_provider_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_claims_provider_proto_rawDesc), len(file_proto_claims_provider_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_proto_claims_provider_proto_goTypes,
 		DependencyIndexes: file_proto_claims_provider_proto_depIdxs,
+		EnumInfos:         file_proto_claims_provider_proto_enumTypes,
 		MessageInfos:      file_proto_claims_provider_proto_msgTypes,
 	}.Build()
 	File_proto_claims_provider_proto = out.File

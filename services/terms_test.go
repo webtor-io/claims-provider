@@ -43,16 +43,21 @@ func trialsAre(t *testing.T, resp *pb.GetResponse, want ...*pb.Trial) {
 	}
 }
 
-var vaultTerms = []models.TierTrial{{Kind: "vault", Resources: 2, Days: 4, MaxGB: u32(7)}}
+const (
+	vault = pb.TrialKind_TRIAL_KIND_VAULT
+	film  = pb.TrialKind_TRIAL_KIND_FILM
+)
+
+var vaultTerms = []models.TierTrial{{Kind: int16(vault), Resources: 2, Days: 4, MaxGB: u32(7)}}
 
 func TestTerms_OfTheAnswersTier(t *testing.T) {
 	rows := map[uint32][]models.TierTrial{
-		0: {{Kind: "film", Resources: 1, Days: 6, Rate: u64(9)}, vaultTerms[0]},
-		2: {{Kind: "film", Resources: 3, Days: 5}},
+		0: {{Kind: int16(film), Resources: 1, Days: 6, Rate: u64(9)}, vaultTerms[0]},
+		2: {{Kind: int16(film), Resources: 3, Days: 5}},
 	}
 	freeTrials := []*pb.Trial{
-		{Kind: "film", Resources: 1, Days: 6, Rate: u64(9)},
-		{Kind: "vault", Resources: 2, Days: 4, MaxGb: u32(7)},
+		{Kind: film, Resources: 1, Days: 6, Rate: u64(9)},
+		{Kind: vault, Resources: 2, Days: 4, MaxGb: u32(7)},
 	}
 	for _, c := range []struct {
 		name               string
@@ -61,7 +66,7 @@ func TestTerms_OfTheAnswersTier(t *testing.T) {
 		want               []*pb.Trial
 	}{
 		{"free by email", &free, nil, 0, freeTrials},
-		{"free by patreon, silver by email", silver, &free, 2, []*pb.Trial{{Kind: "film", Resources: 3, Days: 5}}},
+		{"free by patreon, silver by email", silver, &free, 2, []*pb.Trial{{Kind: film, Resources: 3, Days: 5}}},
 		{"free with a gold pass", withPass(free, gold), nil, 3, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -95,7 +100,7 @@ func TestTerms_AreReadOncePerTier(t *testing.T) {
 		}
 		return nil, nil
 	})
-	want := &pb.Trial{Kind: "vault", Resources: 2, Days: 4, MaxGb: u32(7)}
+	want := &pb.Trial{Kind: vault, Resources: 2, Days: 4, MaxGb: u32(7)}
 	for _, req := range []*pb.GetRequest{
 		{Email: "a@example.test"}, {Email: "b@example.test"}, {Email: "c@example.test"}, {Email: "a@example.test", Fresh: true},
 	} {
@@ -139,7 +144,7 @@ func TestTerms_FailureKeepsTheAnswer(t *testing.T) {
 
 	// The result is everyone's: a caller out of time or gone must not leave
 	// the others of its tier without terms.
-	want := &pb.Trial{Kind: "vault", Resources: 2, Days: 4, MaxGb: u32(7)}
+	want := &pb.Trial{Kind: vault, Resources: 2, Days: 4, MaxGb: u32(7)}
 	read := func(ctx context.Context, _ uint32) ([]models.TierTrial, error) {
 		dl, ok := ctx.Deadline()
 		if left := time.Until(dl); !ok || left > contextBudget || left < contextBudget/2 {
@@ -191,12 +196,12 @@ func TestTerms_AreReadAgain(t *testing.T) {
 func TestReadTermsPG(t *testing.T) {
 	db := testPG(t)
 	pgExec(t, db, `INSERT INTO public.tier_trial (tier_id, kind, enabled, resources, days, max_gb, rate) VALUES
-		(0, 'vault', true, 2, 4, 7, NULL), (0, 'film', false, 1, 6, NULL, 9), (2, 'film', true, 3, 5, NULL, 9)`)
+		(0, 1, true, 2, 4, 7, NULL), (0, 2, false, 1, 6, NULL, 9), (2, 2, true, 3, 5, NULL, 9)`)
 	got, err := queryTerms(context.Background(), db, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Kind != "vault" || got[0].Resources != 2 || got[0].Days != 4 || got[0].MaxGB == nil || *got[0].MaxGB != 7 || got[0].Rate != nil {
+	if len(got) != 1 || got[0].Kind != int16(vault) || got[0].Resources != 2 || got[0].Days != 4 || got[0].MaxGB == nil || *got[0].MaxGB != 7 || got[0].Rate != nil {
 		t.Fatalf("terms of tier 0 = %+v, want its enabled vault row only", got)
 	}
 	got, err = queryTerms(context.Background(), db, 2)

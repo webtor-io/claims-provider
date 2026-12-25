@@ -33,7 +33,7 @@ CREATE TABLE public.price (
     PRIMARY KEY (tier_id, period_days)
 );
 CREATE TABLE public.tier_trial (
-    tier_id smallint NOT NULL, kind text NOT NULL, enabled boolean NOT NULL DEFAULT false,
+    tier_id smallint NOT NULL, kind smallint NOT NULL, enabled boolean NOT NULL DEFAULT false,
     resources smallint NOT NULL, days smallint NOT NULL, max_gb integer, rate bigint,
     PRIMARY KEY (tier_id, kind)
 );

@@ -49,7 +49,7 @@ type Period struct {
 // free of one kind. nil MaxGB: no largest torrent set; nil Rate (Mbit/s): the
 // speed is not changed.
 type TierTrial struct {
-	Kind      string  `pg:"kind"`
+	Kind      int16   `pg:"kind"` // pb.TrialKind
 	Resources uint32  `pg:"resources"`
 	Days      uint32  `pg:"days"`
 	MaxGB     *uint32 `pg:"max_gb"`
