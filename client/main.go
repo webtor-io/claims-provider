@@ -114,5 +114,6 @@ func printResponse(r *pb.GetResponse) {
 		if r.Claims.Site != nil {
 			fmt.Printf("  Site: no_ads=%t\n", r.Claims.Site.NoAds)
 		}
+		fmt.Printf("  Trials: %v\n", r.Claims.Trials)
 	}
 }

@@ -72,6 +72,10 @@ type Store struct {
 	periods *lazymap.LazyMap[*periodEntry]
 	// trials keeps trial reads by src:key (see trialFor); nil reads every time.
 	trials *lazymap.LazyMap[bool]
+	// terms reads the trial terms of a tier (see Terms); nil means no reads.
+	terms func(ctx context.Context, tierID uint32) ([]models.TierTrial, error)
+	// termsCache keeps them by tier.
+	termsCache *lazymap.LazyMap[[]models.TierTrial]
 }
 
 func NewStore(c *cli.Context, pg *cs.PG) *Store {
@@ -83,13 +87,15 @@ func NewStore(c *cli.Context, pg *cs.PG) *Store {
 			ErrorExpire: c.Duration(storeCacheErrorExpireFlag),
 			Capacity:    c.Int(storeCacheCapacityFlag),
 		}),
-		dbTimeout: c.Duration(storeDBTimeoutFlag),
-		periods:   newPeriodCache(),
-		trials:    newTrialCache(),
+		dbTimeout:  c.Duration(storeDBTimeoutFlag),
+		periods:    newPeriodCache(),
+		trials:     newTrialCache(),
+		termsCache: newTermsCache(c.Duration(storeCacheExpireFlag)),
 	}
 	s.pass = s.readPass
 	s.period = s.readPeriod
 	s.trial = s.readTrial
+	s.terms = s.readTerms
 	return s
 }
 

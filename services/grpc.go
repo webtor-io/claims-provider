@@ -320,6 +320,11 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 		pass.EndedAt = timestamppb.New(*byEmail.PassEndedAt)
 	}
 
+	var trials []*pb.Trial
+	for _, t := range s.store.Terms(ctx, winner.TierID) {
+		trials = append(trials, &pb.Trial{Kind: pb.TrialKind(t.Kind), Resources: t.Resources, Days: t.Days, MaxGb: t.MaxGB, Rate: t.Rate})
+	}
+
 	// Build GRPC response
 	return &pb.GetResponse{
 		Context: &pb.Context{
@@ -346,6 +351,7 @@ func (s *GRPC) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, er
 			Vault: &pb.Vault{
 				Points: winner.VaultPoints,
 			},
+			Trials: trials,
 		},
 	}, nil
 }

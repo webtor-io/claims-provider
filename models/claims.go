@@ -45,6 +45,17 @@ type Period struct {
 	PatreonMember bool
 }
 
+// TierTrial is a row of public.tier_trial: what an account of the tier may try
+// free of one kind. nil MaxGB: no largest torrent set; nil Rate (Mbit/s): the
+// speed is not changed.
+type TierTrial struct {
+	Kind      int16   `pg:"kind"` // pb.TrialKind
+	Resources uint32  `pg:"resources"`
+	Days      uint32  `pg:"days"`
+	MaxGB     *uint32 `pg:"max_gb"`
+	Rate      *uint64 `pg:"rate"`
+}
+
 // Declined is a failed Patreon charge that may still recover by itself.
 // Charge: renewal | first.
 type Declined struct {

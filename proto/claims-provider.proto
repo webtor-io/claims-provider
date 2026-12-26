@@ -52,6 +52,28 @@ message Claims {
     Embed embed = 2;
     Site site = 3;
     Vault vault = 4;
+    // What the tier of this answer lets an account try free. Empty: nothing,
+    // or the terms could not be read.
+    repeated Trial trials = 5;
+}
+
+// What is tried. The numbers are stored: public.tier_trial.kind here and
+// public.reward.kind in web-ui. Never renumber or reuse one.
+enum TrialKind {
+    TRIAL_KIND_UNSPECIFIED = 0;
+    TRIAL_KIND_VAULT = 1;   // keeps one torrent in the Vault
+    TRIAL_KIND_FILM = 2;    // plays one file of a torrent at the plan's speed
+    TRIAL_KIND_STREMIO = 3; // plays one title in Stremio
+}
+
+// Terms of a free try of one paid feature. Not the membership's free trial:
+// that one is Context.had_trial.
+message Trial {
+    TrialKind kind = 1;
+    uint32 resources = 2;       // tries per account
+    uint32 days = 3;
+    optional uint32 max_gb = 4; // the largest torrent; absent: none set
+    optional uint64 rate = 5;   // Mbit/s; absent: the speed is not changed
 }
 
 message Connection {

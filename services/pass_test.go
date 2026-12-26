@@ -182,4 +182,7 @@ func TestNewStoreWiresTheContextReads(t *testing.T) {
 	if st.trials == nil {
 		t.Error("NewStore does not create the trial cache")
 	}
+	if st.terms == nil || st.termsCache == nil {
+		t.Error("NewStore does not wire the trial terms read")
+	}
 }
