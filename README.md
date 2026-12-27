@@ -27,6 +27,7 @@ API
 - `tier_period`, `payment_declined` and `had_trial` read `patreon.message` through its indexes `message_user_id_idx` and `message_member_email_lower_idx`, whose validity the store reads from `pg_index` at first use and then every 10 minutes. Without the email index the lookup by address is off (a WARN on every check, no `payment_declined` for an address); without the user id index a read that needs it fails and counts in `claims_context_errors_total{part="period"}`. Without its index the past-trial read of that key fails and counts in `claims_context_errors_total{part="trial"}`: it never reads the whole table.
 
 Notes
+- With `PG_HOST` set, `serve` asks the database for an answer before it opens any port and exits if there is none within 10 seconds: readiness is a TCP check, so a pod that cannot reach the database would otherwise replace a healthy one.
 - Server performs graceful shutdown for gRPC.
 - Context reads after the tier lookup (friends pass, billing period, past trial) run on a budget of min(1s, time left before the call's deadline - STORE_DB_TIMEOUT) per key and never fail `Get`: the field is left out and `claims_context_errors_total{part}` grows, not `claims_lookups_total`.
 - The trial terms are read once per tier on 1s of their own, whoever asks first; a caller with less than that left before its deadline gets none and starts no read. A failed read leaves `Claims.trials` empty and counts once in `claims_context_errors_total{part="terms"}`.

@@ -1,6 +1,10 @@
 package main
 
 import (
+	"context"
+	"time"
+
+	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
 	"github.com/urfave/cli"
 	s "github.com/webtor-io/claims-provider/services"
@@ -26,10 +30,26 @@ func configureServe(c *cli.Command) {
 	c.Flags = cs.RegisterPGFlags(c.Flags)
 }
 
+// checkDB fails when the configured database does not answer. The pod counts as
+// ready once the gRPC port is open, so without this a rolling update with a
+// wrong database setting replaces every healthy pod.
+func checkDB(pg *cs.PG) error {
+	db := pg.Get()
+	if db == nil { // no PG_HOST
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return errors.Wrap(db.Ping(ctx), "failed to reach the database")
+}
+
 func serve(c *cli.Context) error {
 	// Setting DB
 	pg := cs.NewPG(c)
 	defer pg.Close()
+	if err := checkDB(pg); err != nil {
+		return err
+	}
 
 	var servers []cs.Servable
 
